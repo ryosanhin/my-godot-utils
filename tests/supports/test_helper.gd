@@ -13,6 +13,10 @@ var _current_test_name := "(テスト名未設定)"
 func _init(init_is_verbose: bool) -> void:
 	_is_verbose = init_is_verbose
 
+## 以降のアサーションのログに使用するテスト名を変更する。[br]
+## 詳細ログが有効な場合は、テスト開始メッセージも表示する。[br]
+## 記録済みの失敗は保持する。[br]
+## [param test_name]: ログに表示するテスト名。
 func change_test_name(test_name: String) -> void:
 	_current_test_name = test_name
 	if _is_verbose:
@@ -137,6 +141,11 @@ func assert_expected_error(
 	_record(found, message, expected_error, errors)
 
 
+## 1フレーム待機後、記録された失敗を集計してプロセスを終了する。[br]
+## 失敗がなければ成功メッセージを表示して終了コード0、あれば失敗一覧を出力して終了コード1で終了する。[br]
+## 呼び出し側ではawaitを使用し、必要な非同期処理は呼び出し前に完了を待つ。[br]
+## [param tree]: 1フレームの待機と終了に使用するシーンツリー。[br]
+## [param suite_name]: 成功メッセージに表示するテスト群の名前。
 func finish(tree: SceneTree, suite_name: String) -> void:
 	# 非同期処理が予約した最終フレームまで完了してから結果を集計します。
 	await tree.process_frame
@@ -199,5 +208,7 @@ func _are_equal(actual: Variant, expected: Variant) -> bool:
 	return false
 
 
+## ログ表示用に、値をvar_to_str()で文字列化して返す。[br]
+## [param value]: 文字列化する値。
 func _inspect(value: Variant) -> String:
 	return var_to_str(value)
