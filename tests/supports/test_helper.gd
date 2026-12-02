@@ -8,10 +8,12 @@ var failures: PackedStringArray = []
 
 var _current_test_name := "(テスト名未設定)"
 
+
 ## コンストラクタ
 ## [param init_is_verbose]: 詳細ログを表示するか
 func _init(init_is_verbose: bool) -> void:
 	_is_verbose = init_is_verbose
+
 
 ## 以降のアサーションのログに使用するテスト名を変更する。[br]
 ## 詳細ログが有効な場合は、テスト開始メッセージも表示する。[br]
@@ -24,6 +26,7 @@ func change_test_name(test_name: String) -> void:
 				"---------------\nStart Test [%s]\n"
 				% _current_test_name
 		)
+
 
 ## 真であるか。[br]
 ## [param boolean]: 実際の値[br]
