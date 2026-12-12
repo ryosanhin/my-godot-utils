@@ -1,6 +1,6 @@
 extends SceneTree
 
-const TestHelper := preload("res://tests/supports/test_helper.gd")
+const TestHelper := preload("res://tests/support/test_helper.gd")
 
 
 ## ツリーの初期化後に終了処理を検証する。

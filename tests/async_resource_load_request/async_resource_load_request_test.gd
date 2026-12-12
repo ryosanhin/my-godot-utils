@@ -1,6 +1,6 @@
 extends SceneTree
 
-const TestHelper := preload("res://tests/supports/test_helper.gd")
+const TestHelper := preload("res://tests/support/test_helper.gd")
 
 const SCENE_UID := "uid://cclwwdo81dta1"
 const SCENE_PATH := "res://tests/async_resource_load_request/fixtures/example.tscn"

@@ -1,6 +1,6 @@
 extends SceneTree
 
-const TestHelper := preload("res://tests/supports/test_helper.gd")
+const TestHelper := preload("res://tests/support/test_helper.gd")
 const FINISH_FIXTURE := "res://tests/supports/test_helper/fixtures/finish.gd"
 
 var _helper := TestHelper.new(true)
