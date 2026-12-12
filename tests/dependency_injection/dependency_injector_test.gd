@@ -1,6 +1,6 @@
 extends SceneTree
 
-const TestHelper := preload("res://tests/supports/test_helper.gd")
+const TestHelper := preload("res://tests/support/test_helper.gd")
 const SceneTarget := preload("fixtures/scene_target.gd")
 const TARGET_SCENE := preload("fixtures/scene_target.tscn")
 const ErrorCode := DependencyInjector.ErrorCode
