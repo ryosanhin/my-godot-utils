@@ -30,6 +30,9 @@ jobs:
       - name: Run AsyncResourceLoadRequest test
         run: godot --headless --path . --script tests/async_resource_load_request/async_resource_load_request_test.gd
 
+      - name: Run AudioController test
+        run: godot --headless --path . --script tests/audio_management/audio_controller/audio_controller_test.gd
+
       - name: Run DependencyInjector test
         run: godot --headless --path . --script tests/dependency_injection/dependency_injector_test.gd
 

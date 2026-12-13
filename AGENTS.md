@@ -16,9 +16,10 @@ my-godot-utilsは、Godot v4.7とGDScriptで開発を行うGodot向け便利ツ�
 実装や仕様変更に着手する前に、関連する設計資料を確認する。
 
 - `async_resource_load_request/README.md`：非同期リソース読み込みスクリプトに関する説明
+- `audio_management/README.md`：BGM・効果音の再生とキャッシュに関する説明
 - `dependency_injection/README.md`：Godot向け簡易DIスクリプトに関する説明
 - `scene_management/README.md`：シーン切り替えスクリプトに関する説明
-- `tests/supports/README.md`：テスト実行補助スクリプトに関する説明
+- `tests/support/README.md`：テスト実行補助スクリプトに関する説明
 - `transition_management/README.md`：画面切り替え演出スクリプトに関する説明
 
 設計資料と既存実装に相違がある場合は、両者を確認し、依頼内容に応じて対応する。判断できない重要な相違点は報告する。

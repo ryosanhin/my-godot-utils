@@ -1,0 +1,6 @@
+[gd_resource type="AudioStreamWAV" format=3 uid="uid://djbjhm37jdk4n"]
+
+[resource]
+loop_mode = 1
+loop_end = 8
+data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0)
