@@ -14,16 +14,19 @@ var _controller := SCENE.instantiate() as AudioController
 class DelayedController extends AudioController:
 	signal resume_load
 
+	## 再開通知を待ってから指定した音声を読み込む。[br]
 	## [param path]: 待機後に読み込む音声のパス。
 	func _load_async(path: String) -> AudioStream:
 		await resume_load
 		return load(path) as AudioStream
 
 
+## ノード追加が可能になってからテストを開始する。
 func _initialize() -> void:
 	_run.call_deferred()
 
 
+## 効果音の上限、BGMと効果音の再生、読み込み中の割り込みを順に確認して終了する。
 func _run() -> void:
 	await _test_default_sfx()
 	(_controller.get_node("SFXPlayer").stream as AudioStreamPolyphonic).polyphony = 2
@@ -37,6 +40,7 @@ func _run() -> void:
 	await _helper.finish(self, "AudioController")
 
 
+## 既定設定で効果音を32音まで重ねられ、33音目の要求を拒否することを確認する。
 func _test_default_sfx() -> void:
 	_helper.change_test_name("効果音の既定上限")
 	var controller := SCENE.instantiate() as AudioController
@@ -53,6 +57,7 @@ func _test_default_sfx() -> void:
 	controller.free()
 
 
+## BGMのパス・直接参照による再生、同じCueの継続、不正な要求時の維持、切り替えと停止を確認する。
 func _test_music() -> void:
 	_helper.change_test_name("パス再生と切り替え")
 	var music := AudioCue.new()
@@ -81,6 +86,7 @@ func _test_music() -> void:
 	_helper.assert_false(_controller.is_music_playing(), "指定したBGMを停止する")
 
 
+## キャッシュの共有・解除、効果音の重複再生と上限、全停止後の再生、自然終了した枠の再利用と音声参照の解放を確認する。
 func _test_sfx() -> void:
 	_helper.change_test_name("キャッシュ共有と効果音の重複")
 	var cue := AudioCue.new()
@@ -115,6 +121,7 @@ func _test_sfx() -> void:
 	_controller.stop_all()
 
 
+## 読み込み中の要求を新しいBGMや同じ曲の再指定、BGM停止・全停止で取り消し、効果音への影響も確認する。
 func _test_pending() -> void:
 	_helper.change_test_name("読み込み中の割り込み")
 	var scene := SCENE.instantiate()
