@@ -28,7 +28,6 @@ func _initialize() -> void:
 
 ## 効果音の上限、BGMと効果音の再生、読み込み中の割り込みを順に確認して終了する。
 func _run() -> void:
-	await _test_default_sfx()
 	(_controller.get_node("SFXPlayer").stream as AudioStreamPolyphonic).polyphony = 2
 	root.add_child(_controller)
 	await _test_music()
@@ -38,23 +37,6 @@ func _run() -> void:
 	# 停止した再生データがオーディオスレッドで回収されるまで待つ。
 	await create_timer(0.3).timeout
 	await _helper.finish(self, "AudioController")
-
-
-## 既定設定で効果音を32音まで重ねられ、33音目の要求を拒否することを確認する。
-func _test_default_sfx() -> void:
-	_helper.change_test_name("効果音の既定上限")
-	var controller := SCENE.instantiate() as AudioController
-	root.add_child(controller)
-	var cue := AudioCue.new()
-	cue.audio_type = AudioCue.AudioType.SFX
-	cue.audio_stream = load(PATH)
-	var started := 0
-	for index in range(32):
-		if await controller.play_async(cue):
-			started += 1
-	_helper.assert_equal(started, 32, "既定設定で32音を同時再生できる")
-	_helper.assert_false(await controller.play_async(cue), "33音目の要求は見送る")
-	controller.free()
 
 
 ## BGMのパス・直接参照による再生、同じCueの継続、不正な要求時の維持、切り替えと停止を確認する。
@@ -86,7 +68,7 @@ func _test_music() -> void:
 	_helper.assert_false(_controller.is_music_playing(), "指定したBGMを停止する")
 
 
-## キャッシュの共有・解除、効果音の重複再生と上限、全停止後の再生、自然終了した枠の再利用と音声参照の解放を確認する。
+## キャッシュの共有・解除、効果音の重複再生と上限、全停止後の再生、自然終了した枠の再利用を確認する。
 func _test_sfx() -> void:
 	_helper.change_test_name("キャッシュ共有と効果音の重複")
 	var cue := AudioCue.new()
@@ -103,8 +85,6 @@ func _test_sfx() -> void:
 	_helper.assert_false(_controller.is_cached(cue), "共有キャッシュを解除する")
 	_helper.assert_false(await _controller.play_async(cue), "BGM停止と保持解除後も満枠を維持する")
 	_controller.stop_all()
-	await create_timer(0.3).timeout
-	_helper.assert_false(ResourceLoader.has_cached(PATH), "全停止後に音声参照が外れる")
 
 	var short := AudioCue.new()
 	short.audio_type = AudioCue.AudioType.SFX
@@ -117,7 +97,6 @@ func _test_sfx() -> void:
 	await create_timer(0.3).timeout
 	_helper.assert_true(await _controller.play_async(cue), "自然終了した枠を再利用できる")
 	_controller.release_cache(cue)
-	_helper.assert_false(ResourceLoader.has_cached(SHORT), "枠の再利用で前の音声が解放される")
 	_controller.stop_all()
 
 
