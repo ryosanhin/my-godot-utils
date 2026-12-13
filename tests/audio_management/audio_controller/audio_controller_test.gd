@@ -37,21 +37,21 @@ func _run() -> void:
 func _test_music() -> void:
 	_helper.change_test_name("パス再生と切り替え")
 	var music := AudioCue.new()
-	music.audio_path = PATH
+	music.audio_reference = PATH
 	_helper.assert_true(await _controller.play_async(music), "未ロードのBGMを再生できる")
 	var invalid := AudioCue.new()
-	invalid.audio_path = "res://audio_management/audio_controller.tscn"
+	invalid.audio_reference = "res://audio_management/audio_controller.tscn"
 	_helper.assert_false(await _controller.play_async(invalid), "音声以外は拒否する")
-	invalid.audio_path = "res://missing.wav"
+	invalid.audio_reference = "res://missing.wav"
 	_helper.assert_false(await _controller.play_async(invalid), "存在しない音声は失敗する")
 	_helper.assert_true(_controller.is_playing(music), "失敗しても前の曲を維持する")
 
 	var next := AudioCue.new()
 	_helper.assert_false(await _controller.play_async(next), "参照なしは拒否する")
-	next.audio_path = PATH
-	next.audio_reference = load(PATH)
+	next.audio_reference = PATH
+	next.audio_stream = load(PATH)
 	_helper.assert_false(await _controller.play_async(next), "二重指定は拒否する")
-	next.audio_path = ""
+	next.audio_reference = ""
 	_helper.assert_true(await _controller.play_async(next), "直接参照のBGMに切り替える")
 	_helper.assert_false(_controller.is_playing(music), "以前のCueは停止する")
 	_controller.stop(next)
@@ -62,9 +62,9 @@ func _test_sfx() -> void:
 	_helper.change_test_name("キャッシュ共有と効果音の重複")
 	var cue := AudioCue.new()
 	cue.audio_type = AudioCue.AudioType.SFX
-	cue.audio_path = PATH
+	cue.audio_reference = PATH
 	var alias_cue := AudioCue.new()
-	alias_cue.audio_path = "uid://djbjhm37jdk4n"
+	alias_cue.audio_reference = "uid://djbjhm37jdk4n"
 	_helper.assert_true(await _controller.cache_async(alias_cue), "UIDから事前ロードする")
 	_helper.assert_true(_controller.is_cached(cue), "別のCueからパスで共有できる")
 	_controller.play_async(cue)
@@ -81,7 +81,7 @@ func _test_sfx() -> void:
 	short.audio_type = AudioCue.AudioType.SFX
 	var audio := AudioStreamWAV.new()
 	audio.data = PackedByteArray([0, 0, 0, 0])
-	short.audio_reference = audio
+	short.audio_stream = audio
 	_controller.play_async(cue)
 	_controller.play_async(short)
 	_helper.assert_true(_controller.is_playing(short), "異なる効果音も重ねられる")
@@ -100,9 +100,9 @@ func _test_pending() -> void:
 	controller.add_child(player)
 	root.add_child(controller)
 	var pending := AudioCue.new()
-	pending.audio_path = PATH
+	pending.audio_reference = PATH
 	var music := AudioCue.new()
-	music.audio_reference = load(PATH)
+	music.audio_stream = load(PATH)
 	controller.play_async(pending)
 	controller.play_async(music)
 	controller.resume_load.emit()

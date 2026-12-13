@@ -38,7 +38,7 @@ func play_async(cue: AudioCue) -> bool:
 		return false
 
 	var path := _resolve_path(cue)
-	if cue.audio_reference == null and path.is_empty():
+	if cue.audio_stream == null and path.is_empty():
 		return false
 
 	var is_music := cue.audio_type == AudioCue.AudioType.MUSIC
@@ -49,7 +49,7 @@ func play_async(cue: AudioCue) -> bool:
 		if is_playing(cue):
 			return true
 
-	var stream := cue.audio_reference
+	var stream := cue.audio_stream
 	if stream == null:
 		_pending[id] = cue
 		stream = await _load_async(path)
@@ -133,9 +133,9 @@ func is_cached(cue: AudioCue) -> bool:
 ## 直接参照は設定自身が保持するため対象外とする。[br]
 ## [param cue]: キーを求める音声の設定。
 func _resolve_path(cue: AudioCue) -> String:
-	if cue == null or cue.audio_reference != null:
+	if cue == null or cue.audio_stream != null:
 		return ""
-	return AsyncResourceLoadRequest.resolve_resource_path(cue.audio_path)
+	return AsyncResourceLoadRequest.resolve_resource_path(cue.audio_reference)
 
 
 ## 同じパスの読み込み要求を共有する。[br]
