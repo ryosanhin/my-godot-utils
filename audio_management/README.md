@@ -9,6 +9,7 @@ Godot 4.7.x 用。ゲーム側で音声ごとの `AudioCue` を持ち、再生�
 2. `audio_controller.tscn` を、シーン切り替えで交換されない親の下に配置します。Autoload、SceneController、DI は不要です。
 3. ゲーム側のエクスポート変数にコントローラーを割り当てるか、初期化時に参照を渡します。再生はコントローラーの ready 後に行います。
 4. インスペクターで AudioCue を新規作成し、必要なら外部リソース（.tres）として保存します。
+5. BGMと効果音の音量を分ける場合は、後述の「Audio Busの設定」に従ってバスレイアウトと出力先を設定します。既定のままでも両方を Master に出力できます。
 
 ### AudioCue
 
@@ -23,6 +24,37 @@ Godot 4.7.x 用。ゲーム側で音声ごとの `AudioCue` を持ち、再生�
 
 要求中・再生中は設定を変更せず、用途や音量を分ける場合は別の Cue を作ります。
 パスだけで参照するファイルは、エクスポート対象に含めてください。
+
+## Audio Busの設定
+
+バスは複数の音をまとめて通し、カテゴリごとの音量やミュート、エフェクトを調整する経路です。
+`AudioCue.volume` は音声ごとのバランス、バスの音量はBGM・効果音全体の調整に使います。
+
+[examples/example_audio_bus_layout.tres](examples/example_audio_bus_layout.tres) に、
+次の構成のサンプルを同梱しています。
+
+| バス名 | 用途 | 出力先 | 初期音量 |
+| --- | --- | --- | --- |
+| Master | ゲーム全体の最終出力 | スピーカー | 0 dB |
+| Music | BGM | Master | 0 dB |
+| SFX | 効果音 | Master | 0 dB |
+
+### サンプルの導入
+
+1. ゲームの「プロジェクト設定」で「高度な設定」を有効にします。
+2. `Audio > Buses > Default Bus Layout`（`audio/buses/default_bus_layout`）に、コピー先のサンプルファイルを指定します。このリポジトリと同じ配置なら `res://audio_management/examples/example_audio_bus_layout.tres` です。`utils/` 以下などにコピーした場合は、その配置に合わせます。
+3. 配置した AudioController のインスペクターで、`music_bus`（Music Bus）を `Music`、`sfx_bus`（Sfx Bus）を `SFX` に設定します。名前はレイアウト内のバス名と一致させます。
+4. ゲームを実行し、オーディオパネルで各バスに音が流れることを確認します。
+
+ファイルを追加しただけでは、プロジェクト設定の参照先は自動で切り替わりません。
+このリポジトリの `project.godot` はサンプルを指定しておらず、既定の
+`res://default_bus_layout.tres`（Master のみ）を使用します。
+サンプルをコピーしてゲーム側の `res://default_bus_layout.tres` として保存する方法もあります。
+既存のレイアウトがあるゲームでは、必要なバスを既存レイアウトへ追加し、その名前を指定できます。
+
+コントローラーはバスの作成やレイアウトの自動適用を行いません。
+カテゴリ音量やミュートはゲーム側から AudioServer で調整します。
+バス名が存在しない場合、Godotは Master に出力します。
 
 ## 使用例
 
@@ -77,11 +109,11 @@ func close_title() -> void:
 ### 再生方針
 
 - MUSIC は MusicPlayer 1台です。参照形式を検証した最新の要求を優先し、読み込み成功時に切り替えます。失敗時は現在の曲を維持し、古い要求は復活しません。同じ Cue の再指定は再生位置を維持し、他の曲への切り替え待ちを取り消します。先頭から再生するには一度 stop_music() を呼びます。
-- SFX は単発の効果音用です。Fire-and-Forget 方式で、再生後の個別停止、状態確認、終了通知はありません。SFXPlayer の AudioStreamPolyphonic が同じ音や異なる音を重ね、自然終了した枠を再利用します。配置時に max_sfx（既定16）を設定します。満枠なら新しい要求は false を返します。
+- SFX は単発の効果音用です。Fire-and-Forget 方式で、再生後の個別停止、状態確認、終了通知はありません。SFXPlayer の AudioStreamPolyphonic が同じ音や異なる音を重ね、自然終了した枠を再利用します。配置時に max_sfx（既定16）を設定します。ready 時にこの値を AudioStreamPolyphonic.polyphony に反映するため、シーンファイルで polyphony を省略していても実行時の既定上限は16音です。32音にする場合は max_sfx を32に設定します。満枠なら新しい要求は false を返します。
 - stop_all() は SFXPlayer ごと停止します。次の効果音で再起動し、新しい AudioStreamPlaybackPolyphonic を使います。
 - Godot 4.7.2 のヘッドレス環境では、自然終了後も各枠に直前の音声への参照が残り、枠の再利用時または全停止後に外れました。明示的なキャッシュとは別の保持です。大きな音声を使う場合はこの分も考慮してください。
 - ループはインポート設定またはリソース側で設定します。ループする SFX は全停止まで枠を占有し続けるため、持続音や個別停止が必要な音には専用の AudioStreamPlayer を使ってください。
-- ゲーム側で Audio Bus を作り、music_bus と sfx_bus に名前を設定します（既定は両方 Master）。カテゴリ音量は AudioServer で調整します。コントローラーはバスを作成しません。
+- SFXPlayer の AudioStreamPolyphonic は resource_local_to_scene = true とし、コントローラーごとにリソースを複製します。ready 時の polyphony 設定が、別のコントローラーの設定に影響することを防ぎます。
 
 ## 動作確認
 
@@ -90,7 +122,7 @@ godot --headless --path . --import
 godot --headless --path . --script tests/audio_management/audio_controller/audio_controller_test.gd
 ```
 
-実機では音量、バス振り分け、ループの継ぎ目、切り替え時の音切れを確認します。
+実機では音量、バス振り分け（Music・SFX の個別音量と Master の全体音量）、ループの継ぎ目、切り替え時の音切れを確認します。
 [Web 版](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_web.html)ではプロジェクト既定の再生方式を使います。
 最初のクリック後に再生し、Sample でのエフェクト制限、Stream での遅延、
 スレッド設定ごとの初回ロード時のフレーム停止、SFX の連続再生と全停止後の再生を確認してください。
