@@ -2,6 +2,33 @@ class_name AudioController
 extends Node
 ## BGMを1曲、効果音を指定数まで並行して再生する。
 
+
+## BGMの切り替えに失敗したときだけ使う、差し替え直前の再生状態。
+class MusicSnapshot:
+	var _stream: AudioStream
+	var _position: float
+	var _volume_db: float
+	var _bus: StringName
+
+	## 再生中の曲と再開に必要な設定を退避する。[br]
+	## [param player]: 切り替え前のBGMプレイヤー。
+	func _init(player: AudioStreamPlayer) -> void:
+		_stream = player.stream
+		_position = player.get_playback_position()
+		_volume_db = player.volume_db
+		_bus = player.bus
+
+	## 退避した位置から曲を再開できたかを返す。[br]
+	## [param player]: 元の曲を再生するプレイヤー。
+	func restore(player: AudioStreamPlayer) -> bool:
+		player.stream = _stream
+		player.volume_db = _volume_db
+		player.bus = _bus
+		player.play(_position)
+		return player.playing
+
+
+
 @export var music_bus: StringName = &"Master"
 @export var sfx_bus: StringName = &"Master"
 
@@ -55,18 +82,9 @@ func play_async(cue: AudioCue) -> bool:
 			return false
 
 	var volume := clampf(cue.volume, 0.0, 1.0)
-	if not is_music:
-		return _play_sfx(stream, volume)
-
-	_music.stream = stream
-	_music.bus = music_bus
-	_music.volume_linear = volume
-	_music.play()
-	if not _music.playing:
-		_clear_music()
-		return false
-	_music_cue = cue
-	return true
+	if is_music:
+		return _play_music(cue, stream, volume)
+	return _play_sfx(stream, volume)
 
 
 ## 切り替え待ちを含めてBGMを停止する。
@@ -148,6 +166,25 @@ func _load_async(path: String) -> AudioStream:
 func _clear_music() -> void:
 	_music.stream = null
 	_music_cue = null
+
+
+## BGMを切り替える。失敗時は元の曲の再開を試み、復元の成否にかかわらずfalseを返す。[br]
+## [param cue]: 切り替え先の設定。[br]
+## [param stream]: 読み込み済みのBGM。[br]
+## [param volume]: 線形音量。
+func _play_music(cue: AudioCue, stream: AudioStream, volume: float) -> bool:
+	var previous := MusicSnapshot.new(_music) if _music.playing else null
+	_music.stream = stream
+	_music.bus = music_bus
+	_music.volume_linear = volume
+	_music.play()
+	if _music.playing:
+		_music_cue = cue
+		return true
+
+	if previous == null or not previous.restore(_music):
+		_clear_music()
+	return false
 
 
 ## 初回と全停止後にプレイヤーを起動し、現在の再生枠を使う。[br]
