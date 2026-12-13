@@ -4,7 +4,6 @@ extends Node
 
 @export var music_bus: StringName = &"Master"
 @export var sfx_bus: StringName = &"Master"
-@export_range(1, 128) var max_sfx: int = 16
 
 var _music_cue: AudioCue
 var _music_generation := 0
@@ -18,10 +17,9 @@ var _cache: Dictionary[String, AudioStream] = {}
 @onready var _sfx: AudioStreamPlayer = $SFXPlayer
 
 
-## コントローラーごとに効果音の上限を設定する。
+## BGMの終了処理と効果音の出力先を設定する。
 func _ready() -> void:
 	_music.finished.connect(_clear_music)
-	(_sfx.stream as AudioStreamPolyphonic).polyphony = max_sfx
 	_sfx.bus = sfx_bus
 
 

@@ -109,11 +109,11 @@ func close_title() -> void:
 ### 再生方針
 
 - MUSIC は MusicPlayer 1台です。参照形式を検証した最新の要求を優先し、読み込み成功時に切り替えます。失敗時は現在の曲を維持し、古い要求は復活しません。同じ Cue の再指定は再生位置を維持し、他の曲への切り替え待ちを取り消します。先頭から再生するには一度 stop_music() を呼びます。
-- SFX は単発の効果音用です。Fire-and-Forget 方式で、再生後の個別停止、状態確認、終了通知はありません。SFXPlayer の AudioStreamPolyphonic が同じ音や異なる音を重ね、自然終了した枠を再利用します。配置時に max_sfx（既定16）を設定します。ready 時にこの値を AudioStreamPolyphonic.polyphony に反映するため、シーンファイルで polyphony を省略していても実行時の既定上限は16音です。32音にする場合は max_sfx を32に設定します。満枠なら新しい要求は false を返します。
+- SFX は単発の効果音用です。Fire-and-Forget 方式で、再生後の個別停止、状態確認、終了通知はありません。SFXPlayer の AudioStreamPolyphonic が同じ音や異なる音を重ね、自然終了した枠を再利用します。同時再生上限は AudioStreamPolyphonic.polyphony のGodot既定値（32音）をそのまま使用し、スクリプトから上書きしません。変更する場合は、配置したコントローラーの SFXPlayer > Stream > Polyphony をインスペクターで調整し、再生開始前に設定します。満枠なら新しい要求は false を返します。
 - stop_all() は SFXPlayer ごと停止します。次の効果音で再起動し、新しい AudioStreamPlaybackPolyphonic を使います。
 - Godot 4.7.2 のヘッドレス環境では、自然終了後も各枠に直前の音声への参照が残り、枠の再利用時または全停止後に外れました。明示的なキャッシュとは別の保持です。大きな音声を使う場合はこの分も考慮してください。
 - ループはインポート設定またはリソース側で設定します。ループする SFX は全停止まで枠を占有し続けるため、持続音や個別停止が必要な音には専用の AudioStreamPlayer を使ってください。
-- SFXPlayer の AudioStreamPolyphonic は resource_local_to_scene = true とし、コントローラーごとにリソースを複製します。ready 時の polyphony 設定が、別のコントローラーの設定に影響することを防ぎます。
+- SFXPlayer の AudioStreamPolyphonic は resource_local_to_scene = true とし、コントローラーごとにリソースを複製します。コントローラーごとに polyphony を調整しても、別のコントローラーの設定に影響しません。
 
 ## 動作確認
 

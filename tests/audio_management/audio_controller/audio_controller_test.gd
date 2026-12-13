@@ -25,7 +25,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	_controller.max_sfx = 2
+	await _test_default_sfx()
+	(_controller.get_node("SFXPlayer").stream as AudioStreamPolyphonic).polyphony = 2
 	root.add_child(_controller)
 	await _test_music()
 	await _test_sfx()
@@ -34,6 +35,22 @@ func _run() -> void:
 	# 停止した再生データがオーディオスレッドで回収されるまで待つ。
 	await create_timer(0.3).timeout
 	await _helper.finish(self, "AudioController")
+
+
+func _test_default_sfx() -> void:
+	_helper.change_test_name("効果音の既定上限")
+	var controller := SCENE.instantiate() as AudioController
+	root.add_child(controller)
+	var cue := AudioCue.new()
+	cue.audio_type = AudioCue.AudioType.SFX
+	cue.audio_stream = load(PATH)
+	var started := 0
+	for index in range(32):
+		if await controller.play_async(cue):
+			started += 1
+	_helper.assert_equal(started, 32, "既定設定で32音を同時再生できる")
+	_helper.assert_false(await controller.play_async(cue), "33音目の要求は見送る")
+	controller.free()
 
 
 func _test_music() -> void:
@@ -103,7 +120,7 @@ func _test_pending() -> void:
 	var scene := SCENE.instantiate()
 	scene.set_script(DelayedController)
 	var controller := scene as DelayedController
-	controller.max_sfx = 1
+	(controller.get_node("SFXPlayer").stream as AudioStreamPolyphonic).polyphony = 1
 	root.add_child(controller)
 	var pending := AudioCue.new()
 	pending.audio_reference = PATH
