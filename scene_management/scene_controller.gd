@@ -13,7 +13,6 @@ signal scene_change_completed(scene_reference: String)
 enum ChangeResult {
 	SUCCESS,
 	BUSY,
-	ALREADY_CURRENT,
 	INVALID_SCENE,
 	LOAD_FAILED,
 	ADD_FAILED,
@@ -70,12 +69,10 @@ func change_main_scene_async(
 	if is_changing:
 		return ChangeResult.BUSY
 
-	# 切り替え先の参照を解決し、現在のシーンと比較する。
+	# 切り替え先の参照を解決する。
 	var scene_path := AsyncResourceLoadRequest.resolve_resource_path(scene_reference)
 	if scene_path.is_empty():
 		return ChangeResult.INVALID_SCENE
-	if scene_path == get_current_main_scene_path():
-		return ChangeResult.ALREADY_CURRENT
 
 	# 切り替え中として扱い、画面遷移の演出を準備する。
 	is_changing = true
