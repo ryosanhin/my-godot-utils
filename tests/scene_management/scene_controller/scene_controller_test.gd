@@ -55,24 +55,26 @@ func _test_scene_replacement() -> void:
 	await process_frame
 
 
-## 初期シーンと差し替え後のシーンを、UIDとパスで等しく扱うことを確認する。
+## 同一シーンをUIDとパスで再生成し、通常と同じ通知順序で差し替える。
 func _test_same_scene() -> void:
 	_helper.change_test_name("same_scene")
 	var controller := _create_controller(SCENE_A_PATH)
-	_assert_current_scene(controller, SCENE_A_PATH)
+	var scenes_root := controller._main_scene_parent
+	var events: Array[String] = []
+	controller.scene_change_started.connect(func(_reference: String) -> void: events.append("started"))
+	controller.main_scene_added.connect(func(_reference: String) -> void: events.append("added"))
+	controller.scene_change_completed.connect(func(_reference: String) -> void: events.append("completed"))
 
 	for reference: String in [SCENE_A_UID, SCENE_A_PATH]:
-		_helper.assert_true(controller.is_loaded(reference), "初期シーンのパスとUIDを判定できる")
-		var result := await controller.change_main_scene_async(reference, MISSING_SCENE_PATH)
-		_helper.assert_equal(result, SceneController.ChangeResult.ALREADY_CURRENT, "同一シーンは演出準備前に判定する")
-
-	await controller.change_main_scene_async(SCENE_B_PATH, TEST_EFFECT_PATH)
-	await controller.change_main_scene_async(SCENE_A_UID, TEST_EFFECT_PATH)
-	var result := await controller.change_main_scene_async(SCENE_A_PATH, TEST_EFFECT_PATH)
-	_helper.assert_equal(result, SceneController.ChangeResult.ALREADY_CURRENT, "UIDで切り替えたシーンをパスでも判定する")
-	_helper.assert_true(controller.is_loaded(SCENE_A_UID), "差し替え後もUIDで判定できる")
-	_helper.assert_false(controller.is_loaded(SCENE_B_PATH), "差し替え前のシーンは読み込まれていない")
-	_assert_idle(controller)
+		events.clear()
+		var old_id := scenes_root.get_child(0).get_instance_id()
+		var result := await controller.change_main_scene_async(reference, TEST_EFFECT_PATH)
+		_helper.assert_equal(result, SceneController.ChangeResult.SUCCESS, "同一シーンもSUCCESSを返す")
+		_helper.assert_not_equal(scenes_root.get_child(0).get_instance_id(), old_id, "新しいインスタンスに差し替える")
+		_assert_current_scene(controller, SCENE_A_PATH)
+		_helper.assert_true(controller.is_loaded(reference), "差し替え後もUIDとパスで判定できる")
+		_helper.assert_array(events, ["started", "added", "completed"], "同一シーンでも通常の通知順序を保つ")
+		_assert_idle(controller)
 
 	controller.queue_free()
 	await process_frame

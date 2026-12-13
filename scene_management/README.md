@@ -40,15 +40,27 @@ func open_main_async(controller: SceneController) -> void:
 
 `is_loaded(scene_reference)`はUIDまたはパスを受け取り、該当シーンが専用ルートにあるか調べます。
 
+同一シーンをUIDまたはパスで指定した場合も、通常の切り替えと同じ演出・通知を行い、新しいインスタンスへ差し替えます。ミニゲームのリトライやステージの再挑戦に利用できます。リソースキャッシュは破棄せず、`PackedScene`からシーンを再生成するため、永続マネージャーや共有リソースの状態まで初期化されるわけではありません。
+
+同一シーンへの切り替えを避けたい場合は、呼び出し側で判定できます。
+
+```gdscript
+if not controller.is_loaded(ScenePaths.MAIN):
+	await controller.change_main_scene_async(ScenePaths.MAIN, TransitionPaths.CIRCLE)
+```
+
+新シーンの追加を確認してから旧シーンを外すため、新シーンの`_enter_tree()`や`_ready()`では旧シーンがまだ存在します。同名のルートノードはGodotにより自動リネームされるので、専用ルートからの固定ノード名による参照や、初期化時に旧シーンが存在しないことを前提とする処理は避けてください。`main_scene_added`の通知時点では専用ルートに新シーンだけが残ります。
+
 | 戻り値 | 条件 |
 | --- | --- |
 | `SUCCESS` | 新シーンを追加し、画面を戻し終えた |
 | `BUSY` | 別の切り替えを処理中 |
-| `ALREADY_CURRENT` | 切り替え先を解決したパスが`get_current_main_scene_path()`の戻り値と一致する |
 | `INVALID_SCENE` | シーン参照をプロジェクト内のパスに解決できない |
 | `TRANSITION_PREPARATION_FAILED` | 演出を読み込めないか、演出シーンの型・構成が不正。画面を覆う前に終了する |
 | `LOAD_FAILED` | 切り替え先の`PackedScene`を読み込めないか、シーンを生成できない |
 | `ADD_FAILED` | 新シーンを生成した後、専用ルートへ追加できない |
+
+同一シーンを拒否する戻り値の削除に伴い、`INVALID_SCENE`以降の列挙値の整数値は従来より1小さくなっています。利用側では列挙名で比較し、整数値を保存・固定している場合は更新してください。
 
 `LOAD_FAILED`と`ADD_FAILED`は、画面を戻して入力遮断を解除した後に返します。`ADD_FAILED`の場合は、生成した新シーンがまだ有効なら解放します。
 
