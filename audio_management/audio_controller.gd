@@ -6,22 +6,23 @@ extends Node
 @export var sfx_bus: StringName = &"Master"
 @export_range(1, 128) var max_sfx: int = 16
 
-var _sfx_players: Array[AudioStreamPlayer] = []
-var _playing: Dictionary[AudioStreamPlayer, AudioCue] = {}
-var _pending: Dictionary[int, AudioCue] = {}
-var _next_id := 0
-var _music_id := 0
+var _music_cue: AudioCue
+var _music_generation := 0
+var _sfx_generation := 0
 
 var _loads: Dictionary[String, AsyncResourceLoadRequest] = {}
 # null は事前ロード中。解除された場合は完了後も登録しない。
 var _cache: Dictionary[String, AudioStream] = {}
 
 @onready var _music: AudioStreamPlayer = $MusicPlayer
+@onready var _sfx: AudioStreamPlayer = $SFXPlayer
 
 
-## 自然終了時に音声への参照を外す。
+## コントローラーごとに効果音の上限を設定する。
 func _ready() -> void:
-	_music.finished.connect(_clear_player.bind(_music))
+	_music.finished.connect(_clear_music)
+	(_sfx.stream as AudioStreamPolyphonic).polyphony = max_sfx
+	_sfx.bus = sfx_bus
 
 
 ## ツリーを離れた後に読み込みが完了しても再生しない。
@@ -42,61 +43,53 @@ func play_async(cue: AudioCue) -> bool:
 		return false
 
 	var is_music := cue.audio_type == AudioCue.AudioType.MUSIC
-	_next_id += 1
-	var id := _next_id
 	if is_music:
-		_music_id = id
-		if is_playing(cue):
+		_music_generation += 1
+		if _music_cue == cue and is_music_playing():
 			return true
 
 	var stream := cue.audio_stream
 	if stream == null:
-		_pending[id] = cue
+		# MUSICは新しい要求または停止、SFXは全停止だけで世代が変わる。
+		var generation := _music_generation if is_music else _sfx_generation
 		stream = await _load_async(path)
-		if not _pending.erase(id) or stream == null:
-			return false
-		if is_music and id != _music_id:
+		if stream == null or generation != (_music_generation if is_music else _sfx_generation):
 			return false
 
-	var player := _music if is_music else _get_sfx_player()
-	if player == null:
+	var volume := clampf(cue.volume, 0.0, 1.0)
+	if not is_music:
+		return _play_sfx(stream, volume)
+
+	_music.stream = stream
+	_music.bus = music_bus
+	_music.volume_linear = volume
+	_music.play()
+	if not _music.playing:
+		_clear_music()
 		return false
-	player.stream = stream
-	player.bus = music_bus if is_music else sfx_bus
-	player.volume_linear = clampf(cue.volume, 0.0, 1.0)
-	player.play()
-	if not player.playing:
-		_clear_player(player)
-		return false
-	_playing[player] = cue
+	_music_cue = cue
 	return true
 
 
-## 同じ設定の重複再生と保留中の要求をすべて止める。[br]
-## [param cue]: 停止対象のインスタンス。
-func stop(cue: AudioCue) -> void:
-	for id in _pending.keys():
-		if _pending[id] == cue:
-			_pending.erase(id)
-	for player in _playing.keys():
-		if _playing[player] == cue:
-			_clear_player(player)
+## 切り替え待ちを含めてBGMを停止する。
+func stop_music() -> void:
+	_music_generation += 1
+	if _music != null:
+		_music.stop()
+		_clear_music()
 
 
-## 保留中の要求を含めて全音声を停止する。キャッシュは維持する。
+## 読み込み待ちだけの状態を除き、BGMを再生中か。
+func is_music_playing() -> bool:
+	return _music != null and _music.playing
+
+
+## 保留分を含めて全音声を停止する。キャッシュは維持する。
 func stop_all() -> void:
-	_pending.clear()
-	for player in _playing.keys():
-		_clear_player(player)
-
-
-## 読み込み中を除き、同じ設定で再生中の音声があるか。[br]
-## [param cue]: 確認対象のインスタンス。
-func is_playing(cue: AudioCue) -> bool:
-	for player in _playing:
-		if _playing[player] == cue and player.playing:
-			return true
-	return false
+	stop_music()
+	_sfx_generation += 1
+	if _sfx != null:
+		_sfx.stop()
 
 
 ## パス指定の音声を事前に読み込んで保持する。[br]
@@ -153,23 +146,21 @@ func _load_async(path: String) -> AudioStream:
 	return stream
 
 
-## 空きプレイヤーを再利用し、必要なときだけ上限まで追加する。
-func _get_sfx_player() -> AudioStreamPlayer:
-	for player in _sfx_players:
-		if not _playing.has(player):
-			return player
-	if _sfx_players.size() >= max_sfx:
-		return null
-	var player := AudioStreamPlayer.new()
-	player.finished.connect(_clear_player.bind(player))
-	add_child(player)
-	_sfx_players.append(player)
-	return player
+## 自然終了時は次の曲の読み込みを取り消さず、現在の参照だけを外す。
+func _clear_music() -> void:
+	_music.stream = null
+	_music_cue = null
 
 
-## 再生状態と音声への参照を解除する。[br]
-## [param player]: 停止または自然終了したプレイヤー。
-func _clear_player(player: AudioStreamPlayer) -> void:
-	player.stop()
-	player.stream = null
-	_playing.erase(player)
+## 初回と全停止後にプレイヤーを起動し、現在の再生枠を使う。[br]
+## [param stream]: 単発の効果音。[br]
+## [param volume]: 線形音量。
+func _play_sfx(stream: AudioStream, volume: float) -> bool:
+	if not _sfx.playing:
+		_sfx.play()
+	if not _sfx.has_stream_playback():
+		return false
+	var playback := _sfx.get_stream_playback() as AudioStreamPlaybackPolyphonic
+	return playback.play_stream(
+			stream, 0.0, linear_to_db(volume), 1.0, _sfx.playback_type, _sfx.bus
+	) != AudioStreamPlaybackPolyphonic.INVALID_ID

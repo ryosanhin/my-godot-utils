@@ -4,6 +4,8 @@ const TestHelper := preload("res://tests/support/test_helper.gd")
 const SCENE := preload("res://audio_management/audio_controller.tscn")
 const PATH := "res://tests/audio_management/audio_controller/loop.tres"
 
+const SHORT := "res://tests/audio_management/audio_controller/short.tres"
+
 var _helper := TestHelper.new(true)
 var _controller := SCENE.instantiate() as AudioController
 
@@ -39,12 +41,16 @@ func _test_music() -> void:
 	var music := AudioCue.new()
 	music.audio_reference = PATH
 	_helper.assert_true(await _controller.play_async(music), "未ロードのBGMを再生できる")
+	var player := _controller.get_node("MusicPlayer") as AudioStreamPlayer
+	var original := player.get_stream_playback()
+	_controller.play_async(music)
+	_helper.assert_same(player.get_stream_playback(), original, "同じ曲の再指定で再開しない")
 	var invalid := AudioCue.new()
 	invalid.audio_reference = "res://audio_management/audio_controller.tscn"
 	_helper.assert_false(await _controller.play_async(invalid), "音声以外は拒否する")
 	invalid.audio_reference = "res://missing.wav"
 	_helper.assert_false(await _controller.play_async(invalid), "存在しない音声は失敗する")
-	_helper.assert_true(_controller.is_playing(music), "失敗しても前の曲を維持する")
+	_helper.assert_true(_controller.is_music_playing(), "失敗しても前の曲を維持する")
 
 	var next := AudioCue.new()
 	_helper.assert_false(await _controller.play_async(next), "参照なしは拒否する")
@@ -53,9 +59,9 @@ func _test_music() -> void:
 	_helper.assert_false(await _controller.play_async(next), "二重指定は拒否する")
 	next.audio_reference = ""
 	_helper.assert_true(await _controller.play_async(next), "直接参照のBGMに切り替える")
-	_helper.assert_false(_controller.is_playing(music), "以前のCueは停止する")
-	_controller.stop(next)
-	_helper.assert_false(_controller.is_playing(next), "指定したBGMを停止する")
+	_helper.assert_not_equal(player.get_stream_playback(), original, "別のCueで曲を切り替える")
+	_controller.stop_music()
+	_helper.assert_false(_controller.is_music_playing(), "指定したBGMを停止する")
 
 
 func _test_sfx() -> void:
@@ -67,57 +73,70 @@ func _test_sfx() -> void:
 	alias_cue.audio_reference = "uid://djbjhm37jdk4n"
 	_helper.assert_true(await _controller.cache_async(alias_cue), "UIDから事前ロードする")
 	_helper.assert_true(_controller.is_cached(cue), "別のCueからパスで共有できる")
-	_controller.play_async(cue)
-	_helper.assert_true(_controller.is_playing(cue), "キャッシュから即時再生する")
+	_helper.assert_true(await _controller.play_async(cue), "キャッシュから再生する")
 	_helper.assert_true(await _controller.play_async(cue), "同じ効果音を重ねる")
-	_helper.assert_false(await _controller.play_async(cue), "上限を超える要求を見送る")
+	_controller.stop_music()
 	_controller.release_cache(alias_cue)
 	_helper.assert_false(_controller.is_cached(cue), "共有キャッシュを解除する")
-	_helper.assert_true(_controller.is_playing(cue), "解除後も再生を維持する")
-	_controller.stop(cue)
-	_helper.assert_false(_controller.is_playing(cue), "重複分も停止する")
+	_helper.assert_false(await _controller.play_async(cue), "BGM停止と保持解除後も満枠を維持する")
+	_controller.stop_all()
+	await create_timer(0.3).timeout
+	_helper.assert_false(ResourceLoader.has_cached(PATH), "全停止後に音声参照が外れる")
 
 	var short := AudioCue.new()
 	short.audio_type = AudioCue.AudioType.SFX
-	var audio := AudioStreamWAV.new()
-	audio.data = PackedByteArray([0, 0, 0, 0])
-	short.audio_stream = audio
-	_controller.play_async(cue)
-	_controller.play_async(short)
-	_helper.assert_true(_controller.is_playing(short), "異なる効果音も重ねられる")
-	await create_timer(0.3).timeout
-	_helper.assert_false(_controller.is_playing(short), "短い音声は自然終了する")
-	_helper.assert_true(await _controller.play_async(cue), "自然終了した枠を再利用できる")
+	short.audio_reference = SHORT
+	await _controller.cache_async(cue)
 	_controller.stop_all()
-	_helper.assert_false(_controller.is_playing(cue), "すべて停止する")
+	_helper.assert_true(_controller.is_cached(cue), "全停止後も明示的な保持は続く")
+	_helper.assert_true(await _controller.play_async(short), "全停止後に再生できる")
+	_helper.assert_true(await _controller.play_async(cue), "異なる効果音を重ねられる")
+	await create_timer(0.3).timeout
+	_helper.assert_true(await _controller.play_async(cue), "自然終了した枠を再利用できる")
+	_controller.release_cache(cue)
+	_helper.assert_false(ResourceLoader.has_cached(SHORT), "枠の再利用で前の音声が解放される")
+	_controller.stop_all()
 
 
 func _test_pending() -> void:
 	_helper.change_test_name("読み込み中の割り込み")
-	var controller := DelayedController.new()
-	var player := AudioStreamPlayer.new()
-	player.name = "MusicPlayer"
-	controller.add_child(player)
+	var scene := SCENE.instantiate()
+	scene.set_script(DelayedController)
+	var controller := scene as DelayedController
+	controller.max_sfx = 1
 	root.add_child(controller)
 	var pending := AudioCue.new()
 	pending.audio_reference = PATH
 	var music := AudioCue.new()
 	music.audio_stream = load(PATH)
+	var player := controller.get_node("MusicPlayer") as AudioStreamPlayer
+	controller.play_async(pending)
+	_helper.assert_false(controller.is_music_playing(), "待機だけなら再生中に含めない")
+	controller.play_async(music)
+	var original := player.get_stream_playback()
+	controller.resume_load.emit()
+	_helper.assert_same(player.get_stream_playback(), original, "古い要求は新しい曲を上書きしない")
 	controller.play_async(pending)
 	controller.play_async(music)
 	controller.resume_load.emit()
-	_helper.assert_true(controller.is_playing(music), "古い要求は新しい曲を上書きしない")
+	_helper.assert_same(player.get_stream_playback(), original, "再指定で切り替えを取り消す")
+
+	var sfx := AudioCue.new()
+	sfx.audio_type = AudioCue.AudioType.SFX
+	sfx.audio_reference = PATH
+	var direct := AudioCue.new()
+	direct.audio_type = AudioCue.AudioType.SFX
+	direct.audio_stream = music.audio_stream
 	controller.play_async(pending)
-	controller.play_async(music)
+	controller.play_async(sfx)
+	controller.stop_music()
 	controller.resume_load.emit()
-	_helper.assert_true(controller.is_playing(music), "現在の曲の再指定で切り替えを取り消す")
-	controller.play_async(pending)
-	controller.stop(pending)
-	controller.resume_load.emit()
-	_helper.assert_true(controller.is_playing(music), "切り替えを止めても元の曲は続く")
-	pending.audio_type = AudioCue.AudioType.SFX
+	_helper.assert_false(controller.is_music_playing(), "停止後に曲を開始しない")
+	_helper.assert_false(await controller.play_async(direct), "待機中の効果音は開始して枠を使う")
+	controller.play_async(sfx)
 	controller.play_async(pending)
 	controller.stop_all()
 	controller.resume_load.emit()
-	_helper.assert_false(controller.is_playing(pending), "全停止後に効果音が鳴らない")
+	_helper.assert_false(controller.is_music_playing(), "全停止で曲の予約も取り消す")
+	_helper.assert_true(await controller.play_async(direct), "全停止で効果音の予約も取り消す")
 	controller.free()

@@ -18,8 +18,8 @@ Godot 4.7.x 用。ゲーム側で音声ごとの `AudioCue` を持ち、再生�
 
 | プロパティ | 用途 | 保持期間 |
 | --- | --- | --- |
-| audio_reference | AudioStream を直接割り当てる。常用する短い音など | Cue が参照する間 |
-| audio_path | ファイル選択、res:// または uid:// の文字列。必要になってから読み込む音など | 読み込み・再生中と明示的なキャッシュ期間 |
+| audio_stream | AudioStream を直接割り当てる。常用する短い音など | Cue が参照する間 |
+| audio_reference | ファイル選択、res:// または uid:// の文字列。必要になってから読み込む音など | 読み込み・再生中と明示的なキャッシュ期間 |
 
 要求中・再生中は設定を変更せず、用途や音量を分ける場合は別の Cue を作ります。
 パスだけで参照するファイルは、エクスポート対象に含めてください。
@@ -44,7 +44,9 @@ func decide() -> void:
 
 
 func close_title() -> void:
-	_audio_controller.stop(_title_music)
+	if _audio_controller.is_music_playing():
+		print("タイトル曲を停止します")
+	_audio_controller.stop_music()  # 読み込み中の曲も取り消す
 ```
 
 パス指定の効果音を事前に読み込む場合は、初期化時に
@@ -58,9 +60,9 @@ func close_title() -> void:
 | メソッド | 戻り値と動作 |
 | --- | --- |
 | play_async(cue) | bool。再生開始または同じBGMの継続で true。設定不備、準備前、読み込み失敗、型違い、取り消し、上限到達、開始失敗で false |
-| stop(cue) | void。同じ Cue の全再生と保留中の再生要求を停止 |
+| stop_music() | void。現在の曲と切り替え待ちの曲を停止。SFX は待機中も含めて継続 |
 | stop_all() | void。保留分も含めて全停止。キャッシュは維持 |
-| is_playing(cue) | bool。同じ Cue が1つ以上再生中なら true。読み込み待ちは除外 |
+| is_music_playing() | bool。現在の曲が再生中なら true。読み込み待ちだけなら false |
 | cache_async(cue) | bool。パス指定の音声を保持できたら true。直接参照、失敗、保持取り消しで false |
 | release_cache(cue) | void。同じパスの保持を解除。事前ロード中なら保持予約も解除 |
 | is_cached(cue) | bool。同じパスの事前ロードが完了し、保持中なら true。直接参照は false |
@@ -70,13 +72,15 @@ func close_title() -> void:
 - play_async は再生開始の処理まで待ちます。直接参照とキャッシュ済みの音声はフレームを待たずに処理します。
 - AsyncResourceLoadRequest で UID とパスを正規化し、同じパスの進行中の読み込みを共有します。取得した AudioStream のみを使います。通常再生だけではキャッシュに登録しません。
 - キャッシュはコントローラーごとにパス単位で共有します。参照カウント方式ではないため、別の Cue からも解除できます。解除しても再生中の音声や他の参照には影響しません。
-- 停止と再生状態の判定は Cue のインスタンス単位です。同じ音声ファイルでも別の Cue は独立します。停止は読み込み結果の再生を取り消し、読み込み自体は最後まで回収します。
+- stop_music() は MUSIC の要求を、stop_all() は両種別の要求を取り消します。読み込みは最後まで回収し、取り消した要求からは再生しません。どちらも明示的なキャッシュは保持します。
 
 ### 再生方針
 
-- MUSIC は MusicPlayer 1台です。参照形式を検証した最新の要求を優先し、読み込み成功時に切り替えます。失敗時は現在の曲を維持し、古い要求は復活しません。同じ Cue の再指定は再生位置を維持し、他の曲への切り替え待ちを取り消します。先頭から再生するには一度 stop します。
-- SFX は AudioStreamPlayer を必要な数だけ生成して再利用します。各プレイヤーの finished で音声参照を外せるため、個別の再生IDの監視や再生ごとのノード破棄が不要です。開始時に空きがなければ新しい音を見送ります。max_sfx は配置時に設定します（既定16）。
-- ループは音声のインポート設定またはリソース側で設定します。ループする効果音は停止するまで枠を使います。
+- MUSIC は MusicPlayer 1台です。参照形式を検証した最新の要求を優先し、読み込み成功時に切り替えます。失敗時は現在の曲を維持し、古い要求は復活しません。同じ Cue の再指定は再生位置を維持し、他の曲への切り替え待ちを取り消します。先頭から再生するには一度 stop_music() を呼びます。
+- SFX は単発の効果音用です。Fire-and-Forget 方式で、再生後の個別停止、状態確認、終了通知はありません。SFXPlayer の AudioStreamPolyphonic が同じ音や異なる音を重ね、自然終了した枠を再利用します。配置時に max_sfx（既定16）を設定します。満枠なら新しい要求は false を返します。
+- stop_all() は SFXPlayer ごと停止します。次の効果音で再起動し、新しい AudioStreamPlaybackPolyphonic を使います。
+- Godot 4.7.2 のヘッドレス環境では、自然終了後も各枠に直前の音声への参照が残り、枠の再利用時または全停止後に外れました。明示的なキャッシュとは別の保持です。大きな音声を使う場合はこの分も考慮してください。
+- ループはインポート設定またはリソース側で設定します。ループする SFX は全停止まで枠を占有し続けるため、持続音や個別停止が必要な音には専用の AudioStreamPlayer を使ってください。
 - ゲーム側で Audio Bus を作り、music_bus と sfx_bus に名前を設定します（既定は両方 Master）。カテゴリ音量は AudioServer で調整します。コントローラーはバスを作成しません。
 
 ## 動作確認
@@ -89,7 +93,7 @@ godot --headless --path . --script tests/audio_management/audio_controller/audio
 実機では音量、バス振り分け、ループの継ぎ目、切り替え時の音切れを確認します。
 [Web 版](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_web.html)ではプロジェクト既定の再生方式を使います。
 最初のクリック後に再生し、Sample でのエフェクト制限、Stream での遅延、
-スレッド設定ごとの初回ロード時のフレーム停止や再生開始を確認してください。
+スレッド設定ごとの初回ロード時のフレーム停止、SFX の連続再生と全停止後の再生を確認してください。
 
 ## License
 
