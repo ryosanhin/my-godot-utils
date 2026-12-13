@@ -3,8 +3,8 @@ extends Node
 ## BGMを1曲、効果音を指定数まで並行して再生する。
 
 
-## BGMの切り替えに失敗したときだけ使う、差し替え直前の再生状態。
-class MusicSnapshot:
+## BGMの再開に必要な状態を退避し、切り替え失敗時のロールバックを実行する。
+class MusicRollbackAction:
 	var _stream: AudioStream
 	var _position: float
 	var _volume_db: float
@@ -18,9 +18,9 @@ class MusicSnapshot:
 		_volume_db = player.volume_db
 		_bus = player.bus
 
-	## 退避した位置から曲を再開できたかを返す。[br]
+	## ロールバックを実行し、退避した位置から曲を再開できたかを返す。[br]
 	## [param player]: 元の曲を再生するプレイヤー。
-	func restore(player: AudioStreamPlayer) -> bool:
+	func execute(player: AudioStreamPlayer) -> bool:
 		player.stream = _stream
 		player.volume_db = _volume_db
 		player.bus = _bus
@@ -173,7 +173,7 @@ func _clear_music() -> void:
 ## [param stream]: 読み込み済みのBGM。[br]
 ## [param volume]: 線形音量。
 func _play_music(cue: AudioCue, stream: AudioStream, volume: float) -> bool:
-	var previous := MusicSnapshot.new(_music) if _music.playing else null
+	var rollback := MusicRollbackAction.new(_music) if _music.playing else null
 	_music.stream = stream
 	_music.bus = music_bus
 	_music.volume_linear = volume
@@ -182,7 +182,7 @@ func _play_music(cue: AudioCue, stream: AudioStream, volume: float) -> bool:
 		_music_cue = cue
 		return true
 
-	if previous == null or not previous.restore(_music):
+	if rollback == null or not rollback.execute(_music):
 		_clear_music()
 	return false
 
