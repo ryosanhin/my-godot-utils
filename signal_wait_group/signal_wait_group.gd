@@ -4,11 +4,6 @@ extends RefCounted
 
 signal _received
 
-## 登録後に最初に発火したSignal。未発火の場合は空のSignal。
-var first_completed: Signal:
-	get:
-		return _first_completed
-
 # 発火済みのキーも残し、待機開始前の再登録を防ぐ。
 var _registered: Dictionary[Signal, bool] = {}
 var _remaining := 0
@@ -65,6 +60,11 @@ func wait_any() -> void:
 		if target_signal.is_connected(callback):
 			target_signal.disconnect(callback)
 	_registered.clear()
+
+
+## 登録後に最初に発火したSignalを返す。未発火の場合は空のSignalを返す。
+func get_first_completed() -> Signal:
+	return _first_completed
 
 
 ## 登録を締め切り、同じグループの再利用を防ぐ。

@@ -38,7 +38,7 @@ func _observe_all(group: SignalWaitGroup) -> void:
 func _observe_any(group: SignalWaitGroup) -> void:
 	_any_done = false
 	await group.wait_any()
-	_winner = group.first_completed
+	_winner = group.get_first_completed()
 	_any_done = true
 
 
@@ -89,7 +89,7 @@ func _test_empty() -> void:
 	_observe_all(SignalWaitGroup.new([]))
 	_helper.assert_true(_all_done, "wait_allは即時完了する")
 	_observe_any(SignalWaitGroup.new([]))
-	_helper.assert_true(_any_done and _winner.is_null(), "wait_anyは即時完了し、first_completedは空になる")
+	_helper.assert_true(_any_done and _winner.is_null(), "wait_anyは即時完了し、get_first_completed()は空のSignalを返す")
 
 
 func _test_release() -> void:
