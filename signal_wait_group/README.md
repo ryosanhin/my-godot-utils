@@ -19,15 +19,15 @@ await group.wait_all()
 
 ```gdscript
 var group := SignalWaitGroup.new([tween.finished, skip_button.pressed])
-var completed: Signal = await group.wait_any()
+await group.wait_any()
 
-if completed == skip_button.pressed:
+if group.first_completed == skip_button.pressed:
 	tween.kill()
 ```
 
-最初に発火したSignalを返し、残りの監視を解除します。演出自体の停止は呼び出し側で行います。Signalの引数は取得しません。
+`wait_any()` はいずれかのSignalが発火すると残りの監視を解除します。空または発火済みの場合は即座に完了します。演出自体の停止は呼び出し側で行います。
 
-空の場合は `Signal()`、待機前に発火済みの場合は最初に発火したSignalを返します。この2ケースでは、呼び出し側の `await` が戻り値のSignalを再び待つのを防ぐため、遅延呼び出しで復帰します。
+読み取り専用の `first_completed` から、登録後に最初に発火したSignalを取得できます。まだ発火していない場合は `Signal()` です。発火時の引数は保持しません。
 
 ## 待機の制約
 

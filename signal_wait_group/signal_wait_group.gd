@@ -3,7 +3,11 @@ extends RefCounted
 ## 登録した時点から各Signalの初回発火を記録する、1回の待機用のグループ。
 
 signal _received
-signal _deferred_completion
+
+## 登録後に最初に発火したSignal。未発火の場合は空のSignal。
+var first_completed: Signal:
+	get:
+		return _first_completed
 
 # 発火済みのキーも残し、待機開始前の再登録を防ぐ。
 var _registered: Dictionary[Signal, bool] = {}
@@ -47,14 +51,11 @@ func wait_all() -> void:
 	_registered.clear()
 
 
-## 最初に発火したSignalを返す。空の場合は空のSignalを返す。[br]
-## 空または発火済みの場合は遅延呼び出しで復帰する。
-func wait_any() -> Signal:
+## いずれかのSignalが発火するまで待つ。空または発火済みの場合は即座に完了する。
+func wait_any() -> void:
 	if not _start_wait():
-		await _defer_return()
-		return Signal()
-	var already_done := not _first_completed.is_null() or _remaining == 0
-	if not already_done:
+		return
+	if _first_completed.is_null() and _remaining > 0:
 		await _received
 
 	for target_signal in _registered:
@@ -64,15 +65,6 @@ func wait_any() -> Signal:
 		if target_signal.is_connected(callback):
 			target_signal.disconnect(callback)
 	_registered.clear()
-	if already_done:
-		await _defer_return()
-	return _first_completed
-
-
-## 同期的にSignalを返すと呼び出し側のawaitがそのSignalを再び待つため、一度中断する。
-func _defer_return() -> void:
-	_deferred_completion.emit.call_deferred()
-	await _deferred_completion
 
 
 ## 登録を締め切り、同じグループの再利用を防ぐ。

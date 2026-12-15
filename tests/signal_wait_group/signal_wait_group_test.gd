@@ -19,8 +19,8 @@ func _initialize() -> void:
 func _run() -> void:
 	_test_all()
 	_test_any()
-	await _test_early_completion()
-	await _test_empty()
+	_test_early_completion()
+	_test_empty()
 	_test_release()
 	await _helper.finish(self, "SignalWaitGroup")
 
@@ -37,7 +37,8 @@ func _observe_all(group: SignalWaitGroup) -> void:
 ## [param group]: 検証対象のグループ。
 func _observe_any(group: SignalWaitGroup) -> void:
 	_any_done = false
-	_winner = await group.wait_any()
+	await group.wait_any()
+	_winner = group.first_completed
 	_any_done = true
 
 
@@ -64,7 +65,7 @@ func _test_any() -> void:
 	_observe_any(group)
 	_helper.assert_false(_any_done, "発火までは待機する")
 	_third.emit(1, 2)
-	_helper.assert_equal(_winner, _third, "引数が複数あっても発火したSignalを返す")
+	_helper.assert_equal(_winner, _third, "引数が複数あっても発火したSignalを取得できる")
 	_helper.assert_false(_first.has_connections(), "未発火のSignalへの接続を解除する")
 
 
@@ -74,8 +75,8 @@ func _test_early_completion() -> void:
 	_second.emit(1)
 	_first.emit()
 	_observe_any(group)
-	await process_frame
-	_helper.assert_equal(_winner, _second, "登録順に関係なく最初の発火を返す")
+	_helper.assert_true(_any_done, "発火済みなら即時完了する")
+	_helper.assert_equal(_winner, _second, "登録順に関係なく最初の発火を記録する")
 
 	group = SignalWaitGroup.new([_first])
 	_first.emit()
@@ -88,8 +89,7 @@ func _test_empty() -> void:
 	_observe_all(SignalWaitGroup.new([]))
 	_helper.assert_true(_all_done, "wait_allは即時完了する")
 	_observe_any(SignalWaitGroup.new([]))
-	await process_frame
-	_helper.assert_true(_any_done and _winner.is_null(), "wait_anyは空のSignalを返す")
+	_helper.assert_true(_any_done and _winner.is_null(), "wait_anyは即時完了し、first_completedは空になる")
 
 
 func _test_release() -> void:
