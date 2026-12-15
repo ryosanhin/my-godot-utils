@@ -5,10 +5,10 @@ extends RefCounted
 signal _received
 
 # 発火済みのキーも残し、待機開始前の再登録を防ぐ。
-var _registered: Dictionary[Signal, bool] = {}
-var _remaining := 0
+var _registered_signals: Dictionary[Signal, bool] = {}
+var _remaining_signal_count := 0
 var _first_completed: Signal
-var _started := false
+var _is_wait_started := false
 
 
 ## 各Signalの監視を開始する。[br]
@@ -21,10 +21,10 @@ func _init(signals: Array[Signal]) -> void:
 ## 待機開始前に監視対象を追加する。同じSignalは一度だけ登録する。[br]
 ## [param target_signal]: 監視するSignal。
 func append(target_signal: Signal) -> void:
-	if _started:
+	if _is_wait_started:
 		push_error("待機開始後にSignalを追加することはできません。")
 		return
-	if _registered.has(target_signal):
+	if _registered_signals.has(target_signal):
 		return
 	if not is_instance_valid(target_signal.get_object()):
 		push_error("発火元が無効なSignalは登録できません。")
@@ -33,33 +33,33 @@ func append(target_signal: Signal) -> void:
 	var callback := _on_signal_emitted.bind(target_signal)
 	if target_signal.connect(callback, CONNECT_ONE_SHOT) != OK:
 		return
-	_registered[target_signal] = false
-	_remaining += 1
+	_registered_signals[target_signal] = false
+	_remaining_signal_count += 1
 
 
 ## 登録したすべてのSignalが一度ずつ発火するまで待つ。空の場合は即座に完了する。
 func wait_all() -> void:
 	if not _start_wait():
 		return
-	while _remaining > 0:
+	while _remaining_signal_count > 0:
 		await _received
-	_registered.clear()
+	_registered_signals.clear()
 
 
 ## いずれかのSignalが発火するまで待つ。空または発火済みの場合は即座に完了する。
 func wait_any() -> void:
 	if not _start_wait():
 		return
-	if _first_completed.is_null() and _remaining > 0:
+	if _first_completed.is_null() and _remaining_signal_count > 0:
 		await _received
 
-	for target_signal in _registered:
-		if _registered[target_signal] or not is_instance_valid(target_signal.get_object()):
+	for target_signal in _registered_signals:
+		if _registered_signals[target_signal] or not is_instance_valid(target_signal.get_object()):
 			continue
 		var callback := _on_signal_emitted.bind(target_signal)
 		if target_signal.is_connected(callback):
 			target_signal.disconnect(callback)
-	_registered.clear()
+	_registered_signals.clear()
 
 
 ## 登録後に最初に発火したSignalを返す。未発火の場合は空のSignalを返す。
@@ -69,10 +69,10 @@ func get_first_completed() -> Signal:
 
 ## 登録を締め切り、同じグループの再利用を防ぐ。
 func _start_wait() -> bool:
-	if _started:
+	if _is_wait_started:
 		push_error("同じSignalWaitGroupで複数回待機することはできません。")
 		return false
-	_started = true
+	_is_wait_started = true
 	return true
 
 
@@ -80,8 +80,8 @@ func _start_wait() -> bool:
 ## [param args]: 発火時の引数に、bindした発火元のSignalを加えた配列。
 func _on_signal_emitted(...args: Array) -> void:
 	var target_signal: Signal = args.back()
-	_registered[target_signal] = true
-	_remaining -= 1
+	_registered_signals[target_signal] = true
+	_remaining_signal_count -= 1
 	if _first_completed.is_null():
 		_first_completed = target_signal
 	_received.emit()
