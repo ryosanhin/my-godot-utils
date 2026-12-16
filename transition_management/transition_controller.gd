@@ -1,3 +1,4 @@
+class_name TransitionController
 extends CanvasLayer
 ## 画面切り替えごとに演出を準備し、再生中のマウス入力を遮断する。
 

@@ -24,11 +24,6 @@
 `transition_controller.tscn`を常駐するシーンに配置します。`transition`にはそのインスタンスを渡します。
 
 ```gdscript
-const TransitionController := preload(
-		"res://transition_management/transition_controller.gd"
-)
-
-
 func play_transition_async(transition: TransitionController) -> void:
 	if not await transition.prepare_async("uid://dsa1axpkvfqo0"):
 		return
