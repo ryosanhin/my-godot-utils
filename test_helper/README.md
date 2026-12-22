@@ -9,7 +9,7 @@
 ```gdscript
 extends SceneTree
 
-const TestHelper := preload("res://tests/support/test_helper.gd")
+const TestHelper := preload("res://test_helper/test_helper.gd")
 
 var _helper := TestHelper.new(true)
 
@@ -51,7 +51,7 @@ godot --headless --path . --script tests/example_test.gd
 
 ```sh
 godot --headless --path . --editor --import --quit
-godot --headless --path . --script tests/support/test_helper/test_helper_test.gd
+godot --headless --path . --script tests/test_helper/test_helper_test.gd
 ```
 
 意図的な失敗は検査対象のTestHelperへ記録し、別のTestHelperで合否を判定します。`finish()`の成功・失敗は`fixtures/finish.gd`を別プロセスで実行し、終了コード0／1、後続処理の実行、`SCRIPT ERROR`がないことを個別に確認します。
@@ -59,4 +59,4 @@ godot --headless --path . --script tests/support/test_helper/test_helper_test.gd
 ## License
 
 This project is licensed under the MIT License.
-See [LICENSE](../../LICENSE) for details.
+See [LICENSE](../LICENSE) for details.

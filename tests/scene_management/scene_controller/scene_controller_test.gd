@@ -1,6 +1,6 @@
 extends SceneTree
 
-const TestHelper := preload("res://tests/support/test_helper.gd")
+const TestHelper := preload("res://test_helper/test_helper.gd")
 const ControllerScene := preload("res://scene_management/scene_controller.tscn")
 const TestEffect := preload("fixtures/test_effect.gd")
 

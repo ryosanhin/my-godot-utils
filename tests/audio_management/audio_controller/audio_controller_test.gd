@@ -1,6 +1,6 @@
 extends SceneTree
 
-const TestHelper := preload("res://tests/support/test_helper.gd")
+const TestHelper := preload("res://test_helper/test_helper.gd")
 const SCENE := preload("res://audio_management/audio_controller.tscn")
 const PATH := "res://tests/audio_management/audio_controller/loop.tres"
 

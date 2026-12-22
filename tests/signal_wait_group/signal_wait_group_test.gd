@@ -4,7 +4,7 @@ signal _first
 signal _second(value: int)
 signal _third(x: int, y: int)
 
-const TestHelper := preload("res://tests/support/test_helper.gd")
+const TestHelper := preload("res://test_helper/test_helper.gd")
 
 var _helper := TestHelper.new(true)
 var _all_done := false
