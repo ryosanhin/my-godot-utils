@@ -59,4 +59,4 @@ godot --headless --path . --script tests/test_helper/test_helper_test.gd
 ## License
 
 This project is licensed under the MIT License.
-See [LICENSE](../../LICENSE) for details.
+See [LICENSE](../LICENSE) for details.
