@@ -12,13 +12,9 @@ const LicenseProvider := preload("godot_license_provider.gd")
 @export var display_theme: Theme
 @export_range(8, 64, 1) var body_font_size: int = 16
 @export var close_on_background_click: bool = true
-## ビューアの終了に使用するInputMapのアクション名。
+## ビューアの終了に使用するInputMapのアクション名。SceneTreeへの追加前に設定する。
 @export_custom(PROPERTY_HINT_INPUT_NAME, "show_builtin")
-var cancel_action: StringName = &"ui_cancel":
-	set(value):
-		cancel_action = value
-		if is_node_ready():
-			_validate_cancel_action()
+var cancel_action: StringName = &"ui_cancel"
 @export var title: String = "Licenses"
 
 var _closing := false
@@ -98,7 +94,7 @@ func _handle_cancel_input(event: InputEvent) -> bool:
 	return true
 
 
-## 設定時にアクションを検証し、不正な間はキャンセル操作だけを無効にする。
+## 初期化時またはアクション削除の検出時に検証し、無効ならキャンセル操作を停止する。
 func _validate_cancel_action() -> void:
 	_cancel_press = null
 	_cancel_action_valid = not cancel_action.is_empty() and InputMap.has_action(cancel_action)

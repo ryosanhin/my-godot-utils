@@ -300,7 +300,7 @@ func _test_close_input() -> void:
 	behind.queue_free()
 
 
-## 独自アクションの物理入力と、設定変更時の押下解除を検証する。
+## 表示前に指定した独自アクションの物理入力とInputMapの不変を検証する。
 func _test_cancel_actions() -> void:
 	_helper.change_test_name("キャンセルアクション設定")
 	var before := _input_map_snapshot()
@@ -341,15 +341,6 @@ func _test_cancel_actions() -> void:
 	_helper.assert_true(viewer.is_queued_for_deletion(), "同じ独自アクションのコントローラー解放で終了する")
 	await _settle()
 
-	viewer = _new_action_viewer(action)
-	await _settle()
-	root.push_input(_key(KEY_X, true), true)
-	viewer.cancel_action = &"ui_cancel"
-	root.push_input(_key(KEY_X, false), true)
-	_helper.assert_false(viewer.is_queued_for_deletion(), "アクション変更時に古い押下を解除する")
-	_action("ui_cancel")
-	_helper.assert_true(viewer.is_queued_for_deletion(), "変更後のアクションを使用する")
-	await _settle()
 	_helper.assert_equal(_input_map_snapshot(), registered, "ビューアはInputMapを変更しない")
 	InputMap.erase_action(action)
 	_helper.assert_equal(_input_map_snapshot(), before, "テスト専用アクションだけを後処理する")
