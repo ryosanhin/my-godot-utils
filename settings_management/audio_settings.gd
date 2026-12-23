@@ -7,6 +7,8 @@ signal changed
 ## 初期化・読み込み・保存の失敗を通知する。
 signal persistence_failed(error: Error)
 
+const SECTION: String = "audio"
+
 @export var persistence_enabled: bool = false
 @export var settings_path: String = "user://settings.cfg"
 @export var master_bus: StringName = &"Master"
@@ -80,9 +82,9 @@ func set_sfx_volume(value: float) -> void:
 ## 初期設定に戻す。保存しない。不正な初期値は1.0とする。
 func reset_to_defaults() -> void:
 	_set_volumes(
-		_validate(default_master_volume, 1.0),
-		_validate(default_music_volume, 1.0),
-		_validate(default_sfx_volume, 1.0)
+		_convert_volume(default_master_volume, 1.0),
+		_convert_volume(default_music_volume, 1.0),
+		_convert_volume(default_sfx_volume, 1.0)
 	)
 
 
@@ -96,17 +98,17 @@ func load_settings() -> Error:
 		if error == ERR_FILE_NOT_FOUND:
 			error = OK
 	_set_volumes(
-			_validate(
-					store.get_value("audio", "master_volume", default_master_volume),
-					_validate(default_master_volume, 1.0)
+			_convert_volume(
+					store.get_value(SECTION, "master_volume", default_master_volume),
+					_convert_volume(default_master_volume, 1.0)
 			),
-			_validate(
-					store.get_value("audio", "music_volume", default_music_volume),
-					_validate(default_music_volume, 1.0)
+			_convert_volume(
+					store.get_value(SECTION, "music_volume", default_music_volume),
+					_convert_volume(default_music_volume, 1.0)
 			),
-			_validate(
-					store.get_value("audio", "sfx_volume", default_sfx_volume),
-					_validate(default_sfx_volume, 1.0)
+			_convert_volume(
+					store.get_value(SECTION, "sfx_volume", default_sfx_volume),
+					_convert_volume(default_sfx_volume, 1.0)
 			),
 	)
 	return _report(error)
@@ -121,16 +123,16 @@ func save() -> Error:
 	var error := store.load_from(settings_path)
 	if error != OK and error != ERR_FILE_NOT_FOUND:
 		return _report(error)
-	store.set_value("audio", "master_volume", _master_volume)
-	store.set_value("audio", "music_volume", _music_volume)
-	store.set_value("audio", "sfx_volume", _sfx_volume)
+	store.set_value(SECTION, "master_volume", _master_volume)
+	store.set_value(SECTION, "music_volume", _music_volume)
+	store.set_value(SECTION, "sfx_volume", _sfx_volume)
 	return _report(store.save_to(settings_path))
 
 
 ## 型・有限性を検証して線形音量へ変換する。[br]
 ## [param value]: 保存値または初期値。[br]
 ## [param fallback]: 不正値の代替。
-func _validate(value: Variant, fallback: float) -> float:
+func _convert_volume(value: Variant, fallback: float) -> float:
 	if not (value is float or value is int):
 		return fallback
 	var number := float(value)
