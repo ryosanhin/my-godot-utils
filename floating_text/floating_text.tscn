@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="floating_text.gd" id="1_script"]
+
+[node name="FloatingText" type="Node2D"]
+visible = false
+script = ExtResource("1_script")
+
+[node name="Label" type="Label" parent="."]
+unique_name_in_owner = true
+auto_translate_mode = 2
+mouse_filter = 2
+horizontal_alignment = 1
+vertical_alignment = 1
