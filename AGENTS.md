@@ -20,6 +20,7 @@ my-godot-utilsは、Godot v4.7とGDScriptで開発を行うGodot向け便利ツ�
 - `dependency_injection/README.md`：Godot向け簡易DIスクリプトに関する説明
 - `scene_management/README.md`：シーン切り替えスクリプトに関する説明
 - `settings_management/README.md`：音声設定、任意の永続化と設定UIに関する説明
+- `license_viewer/README.md`：ライセンス情報の取得・表示と導入に関する説明
 - `signal_wait_group/README.md`：複数のSignalの発火待機に関する説明
 - `test_helper/README.md`：テスト実行補助スクリプトに関する説明
 - `transition_management/README.md`：画面切り替え演出スクリプトに関する説明
