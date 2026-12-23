@@ -41,3 +41,12 @@ jobs:
 
       - name: Run TestHelper test
         run: godot --headless --path . --script tests/test_helper/test_helper_test.gd
+
+      - name: Run SettingsStore test
+        run: godot --headless --path . --script tests/settings_management/settings_store_test.gd
+
+      - name: Run AudioSettings test
+        run: godot --headless --path . --script tests/settings_management/audio_settings_test.gd
+
+      - name: Run AudioSettingsPanel test
+        run: godot --headless --path . --script tests/settings_management/audio_settings_panel_test.gd
