@@ -33,12 +33,18 @@ func _run() -> void:
 		await _test_file_errors()
 		await _helper.finish(self, "ExpectedFileErrors")
 		return
+	if "--cancel-errors" in OS.get_cmdline_user_args():
+		await _test_invalid_cancel_actions()
+		await _helper.finish(self, "ExpectedCancelWarnings")
+		return
 	_test_provider()
 	if not _create_files():
 		await _helper.finish(self, "LicenseViewer")
 		return
 	await _test_viewer()
 	await _test_close_input()
+	await _test_cancel_actions()
+	_test_cancel_warning_process()
 	_test_error_process()
 	_cleanup()
 	await _helper.finish(self, "LicenseViewer")
@@ -112,7 +118,15 @@ func _test_viewer() -> void:
 	var text := viewer.get_display_text()
 	_helper.assert_true(text.begins_with(FIRST + "\n\n" + _second), "指定順で原文を保持する")
 	_helper.assert_true(text.find(_second) < text.find(Engine.get_license_text()), "ゲームの後にGodotを表示する")
+	_helper.assert_equal(viewer.cancel_action, &"ui_cancel", "初期アクションはui_cancel")
+	for property in viewer.get_property_list():
+		if property.name == "cancel_action":
+			_helper.assert_equal(property.type, TYPE_STRING_NAME, "アクション名はStringName")
+			_helper.assert_equal(property.hint, PROPERTY_HINT_INPUT_NAME, "標準の入力アクション選択を使用する")
+			_helper.assert_equal(property.hint_string, "show_builtin", "ビルトインも選択対象に含める")
 	var close_button := viewer.get_node("%CloseButton") as Button
+	_helper.assert_equal(close_button.tooltip_text, "Close", "ツールチップに固定キーを表示しない")
+	_helper.assert_equal(close_button.action_mode, BaseButton.ACTION_MODE_BUTTON_RELEASE, "閉じるボタンは標準の解放時動作")
 	var scroll := viewer.get_node("%ScrollContainer") as ScrollContainer
 	_helper.assert_true(close_button.has_focus(), "表示直後に閉じるボタンへフォーカスする")
 	_helper.assert_true(close_button.icon != null and close_button.icon.get_width() == 64, "SVGをインポートできる")
@@ -284,6 +298,133 @@ func _test_close_input() -> void:
 	await _settle()
 	_helper.assert_equal(_behind_clicks, 0, "ドラッグと終了クリックを背面GUIへ渡さない")
 	behind.queue_free()
+
+
+## 独自アクションの物理入力と、設定変更時の押下解除を検証する。
+func _test_cancel_actions() -> void:
+	_helper.change_test_name("キャンセルアクション設定")
+	var before := _input_map_snapshot()
+	var action := StringName("license_viewer_cancel_%d" % Time.get_ticks_usec())
+	_helper.assert_false(InputMap.has_action(action), "テスト名が既存アクションと重複しない")
+	if InputMap.has_action(action):
+		return
+	InputMap.add_action(action)
+	InputMap.action_add_event(action, _key(KEY_X, true))
+	InputMap.action_add_event(action, _key(KEY_Y, true))
+	var joy := InputEventJoypadButton.new()
+	joy.button_index = JOY_BUTTON_B
+	InputMap.action_add_event(action, joy)
+	var registered := _input_map_snapshot()
+	var viewer := _new_action_viewer(action)
+	await _settle()
+	_action("ui_cancel")
+	root.push_input(_key(KEY_ESCAPE, true), true)
+	root.push_input(_key(KEY_ESCAPE, false), true)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "独自設定時はui_cancelとEscで終了しない")
+	root.push_input(_key(KEY_X, true), true)
+	root.push_input(_key(KEY_Y, false), true)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "同一アクションの別キーの解放で終了しない")
+	await _settle()
+	root.push_input(_key(KEY_X, false), true)
+	_helper.assert_true(viewer.is_queued_for_deletion(), "独自アクションの物理キーで終了する")
+	await _settle()
+
+	viewer = _new_action_viewer(action)
+	await _settle()
+	joy.pressed = true
+	root.push_input(joy, true)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "コントローラーも押下時には終了しない")
+	await _settle()
+	joy = joy.duplicate() as InputEventJoypadButton
+	joy.pressed = false
+	root.push_input(joy, true)
+	_helper.assert_true(viewer.is_queued_for_deletion(), "同じ独自アクションのコントローラー解放で終了する")
+	await _settle()
+
+	viewer = _new_action_viewer(action)
+	await _settle()
+	root.push_input(_key(KEY_X, true), true)
+	viewer.cancel_action = &"ui_cancel"
+	root.push_input(_key(KEY_X, false), true)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "アクション変更時に古い押下を解除する")
+	_action("ui_cancel")
+	_helper.assert_true(viewer.is_queued_for_deletion(), "変更後のアクションを使用する")
+	await _settle()
+	_helper.assert_equal(_input_map_snapshot(), registered, "ビューアはInputMapを変更しない")
+	InputMap.erase_action(action)
+	_helper.assert_equal(_input_map_snapshot(), before, "テスト専用アクションだけを後処理する")
+
+
+## 不正な設定の警告数とスクリプトエラーの不在を別プロセスで確認する。
+func _test_cancel_warning_process() -> void:
+	_helper.change_test_name("キャンセル設定の警告")
+	var output: Array = []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--script", "res://tests/license_viewer/license_viewer_test.gd", "--", "--cancel-errors"], output, true)
+	var log := "\n".join(output)
+	_helper.assert_equal(code, 0, "不正設定のテストが成功する")
+	_helper.assert_true("ExpectedCancelWarnings tests passed" in log, "不正設定の完了を確認する")
+	_helper.assert_equal(log.count("WARNING: LicenseViewer cancel action is unavailable:"), 3, "不正設定ごとに1回だけ警告する")
+	_helper.assert_false("ERROR:" in log, "存在しないアクションの照会エラーを発生させない")
+
+
+## 空・未登録・実行中に削除されたアクションでも他の終了手段を維持する。
+func _test_invalid_cancel_actions() -> void:
+	var before := _input_map_snapshot()
+	var missing := StringName("license_viewer_missing_%d" % Time.get_ticks_usec())
+	var viewer := _new_action_viewer(&"")
+	await _settle()
+	for index in 3:
+		_action("ui_cancel")
+	_helper.assert_false(viewer.is_queued_for_deletion(), "空設定でフォールバックしない")
+	await _click((viewer.get_node("%CloseButton") as Button).get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+
+	viewer = _new_action_viewer(missing)
+	await _settle()
+	for index in 3:
+		_action("ui_cancel")
+	_helper.assert_false(viewer.is_queued_for_deletion(), "未登録設定でフォールバックしない")
+	var count := _closed_count
+	await _click(Vector2(1, 1), MOUSE_BUTTON_LEFT)
+	_helper.assert_equal(_closed_count, count + 1, "不正設定でも背景で終了する")
+
+	_helper.assert_false(InputMap.has_action(missing), "削除テストも専用名を使用する")
+	if InputMap.has_action(missing):
+		return
+	InputMap.add_action(missing)
+	viewer = _new_action_viewer(missing)
+	await _settle()
+	_send_action(missing, true)
+	InputMap.erase_action(missing)
+	_send_action(missing, false)
+	for index in 3:
+		_action("ui_cancel")
+	_helper.assert_false(viewer.is_queued_for_deletion(), "削除後は記録済みの解放でも終了しない")
+	count = _closed_count
+	viewer.close()
+	_helper.assert_equal(_closed_count, count + 1, "削除後も外部closeで終了する")
+	await _settle()
+	_helper.assert_equal(_input_map_snapshot(), before, "不正設定でもInputMapを変更しない")
+
+
+## アクション名とデッドゾーン・入力イベントを比較用に保存する。
+func _input_map_snapshot() -> Dictionary:
+	var snapshot := {}
+	for action in InputMap.get_actions():
+		var events: Array[String] = []
+		for event in InputMap.action_get_events(action):
+			events.append("%d:%s" % [event.device, event.as_text()])
+		snapshot[action] = [InputMap.action_get_deadzone(action), events]
+	return snapshot
+
+
+## SceneTreeへ追加する前にキャンセルアクションを設定する。[br]
+## [param action]: 終了操作に使用するアクション名。
+func _new_action_viewer(action: StringName) -> LicenseViewer:
+	var viewer := ViewerScene.instantiate() as LicenseViewer
+	viewer.cancel_action = action
+	viewer.closed.connect(_on_closed)
+	root.add_child(viewer)
+	return viewer
 
 
 ## 単一のアクションイベントを送る。[br]

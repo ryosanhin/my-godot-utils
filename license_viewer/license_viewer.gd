@@ -12,12 +12,20 @@ const LicenseProvider := preload("godot_license_provider.gd")
 @export var display_theme: Theme
 @export_range(8, 64, 1) var body_font_size: int = 16
 @export var close_on_background_click: bool = true
+## ビューアの終了に使用するInputMapのアクション名。
+@export_custom(PROPERTY_HINT_INPUT_NAME, "show_builtin")
+var cancel_action: StringName = &"ui_cancel":
+	set(value):
+		cancel_action = value
+		if is_node_ready():
+			_validate_cancel_action()
 @export var title: String = "Licenses"
 
 var _closing := false
 var _sections := PackedStringArray()
 var _cancel_press: InputEvent
 var _background_pressed := false
+var _cancel_action_valid := false
 
 @onready var _root: Control = %Root
 @onready var _title_label: Label = %TitleLabel
@@ -30,6 +38,7 @@ var _background_pressed := false
 
 ## 表示内容を一度だけ生成し、フォーカスをビューア内へ移す。
 func _ready() -> void:
+	_validate_cancel_action()
 	_root.theme = display_theme
 	_title_label.text = title
 	_scroll.get_v_scroll_bar().focus_mode = Control.FOCUS_ALL
@@ -71,18 +80,30 @@ func _input(event: InputEvent) -> void:
 ## キャンセルの押下を記録し、同じ入力の解放を消費してから終了する。[br]
 ## [param event]: ビューポートの入力イベント。
 func _handle_cancel_input(event: InputEvent) -> bool:
+	if _cancel_action_valid and not InputMap.has_action(cancel_action):
+		_validate_cancel_action()
+	if not _cancel_action_valid:
+		return false
 	# 修飾キーを先に離しても、受け付けたキーの解放を見失わない。
 	if _cancel_press != null and _is_same_cancel_input(event) and event.is_released():
 		get_viewport().set_input_as_handled()
 		_cancel_press = null
 		close()
 		return true
-	if not event.is_action("ui_cancel"):
+	if not event.is_action(cancel_action):
 		return false
 	get_viewport().set_input_as_handled()
-	if event.is_action_pressed("ui_cancel") and not event.is_echo() and _cancel_press == null:
+	if event.is_action_pressed(cancel_action) and not event.is_echo() and _cancel_press == null:
 		_cancel_press = event.duplicate() as InputEvent
 	return true
+
+
+## 設定時にアクションを検証し、不正な間はキャンセル操作だけを無効にする。
+func _validate_cancel_action() -> void:
+	_cancel_press = null
+	_cancel_action_valid = not cancel_action.is_empty() and InputMap.has_action(cancel_action)
+	if not _cancel_action_valid:
+		push_warning("LicenseViewer cancel action is unavailable: '%s'" % cancel_action)
 
 
 ## デバイスと物理入力を比較し、別の入力の解放による終了を防ぐ。[br]
