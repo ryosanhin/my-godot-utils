@@ -96,9 +96,18 @@ func load_settings() -> Error:
 		if error == ERR_FILE_NOT_FOUND:
 			error = OK
 	_set_volumes(
-		_validate(store.get_value("audio", "master_volume", default_master_volume), _validate(default_master_volume, 1.0)),
-		_validate(store.get_value("audio", "music_volume", default_music_volume), _validate(default_music_volume, 1.0)),
-		_validate(store.get_value("audio", "sfx_volume", default_sfx_volume), _validate(default_sfx_volume, 1.0))
+			_validate(
+					store.get_value("audio", "master_volume", default_master_volume),
+					_validate(default_master_volume, 1.0)
+			),
+			_validate(
+					store.get_value("audio", "music_volume", default_music_volume),
+					_validate(default_music_volume, 1.0)
+			),
+			_validate(
+					store.get_value("audio", "sfx_volume", default_sfx_volume),
+					_validate(default_sfx_volume, 1.0)
+			),
 	)
 	return _report(error)
 

@@ -30,8 +30,14 @@ func save_to(path: String) -> Error:
 ## user://外へ遡るパスやディレクトリ自体を拒否する。[br]
 ## [param path]: 検証するパス。
 func _is_user_path(path: String) -> bool:
-	if not path.begins_with("user://") or ".." in path.replace("\\", "/").trim_prefix("user://").split("/"):
+	if (
+			not path.begins_with("user://")
+			or ".." in path.replace("\\", "/").trim_prefix("user://").split("/")
+	):
 		return false
 	var normalized := path.replace("\\", "/").simplify_path()
-	return normalized.begins_with("user://") and normalized != "user://" \
+	return (
+			normalized.begins_with("user://")
+			and normalized != "user://"
 			and not normalized.trim_prefix("user://").begins_with("../")
+	)
