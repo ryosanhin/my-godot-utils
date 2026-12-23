@@ -31,7 +31,7 @@ CanvasLayer（layer=100）のRoot下に、画面全体を覆うInputBlockerとPa
 | `license_paths: Array[String]` | 空配列。`@export_file("*.txt")`により各要素でtxtを選択 |
 | `display_theme: Theme` | null。Root以下へ適用。未指定時はGodot標準Theme |
 | `body_font_size: int` | 16。本文サイズ（8〜64） |
-| `close_on_background_click: bool` | true。背景の左クリック解放で終了 |
+| `close_on_background_click: bool` | true。背景で左ボタンを押し、背景で解放すると終了 |
 | `title: String` | `Licenses`。固定ヘッダーの文字列 |
 | `CloseButton.icon` | 標準Buttonのプロパティ。別のTexture2Dへ変更可能 |
 
@@ -88,7 +88,9 @@ func _on_license_viewer_closed() -> void:
 
 ## 操作と入力
 
-閉じるボタン、`ui_cancel`、設定が有効な場合の背景左クリックで終了する。パネル内部のクリックやホイール操作では終了しない。表示時は閉じるボタンへフォーカスを移す。
+閉じるボタン、`ui_cancel`、設定が有効な場合の背景左クリックで終了する。キャンセルは押下を消費して記録し、同じデバイス・物理入力の解放を消費してから終了する。表示前から押されていた入力の解放やキーリピートでは終了しない。複数入力では最初に受け付けた押下に対応する解放を待つ。ウィンドウのフォーカス喪失時は押下記録を解除する。外部からの`close()`は解放を待たない。閉じるボタンは標準Buttonの解放時動作を使用する。
+
+背景クリックは押下・解放の両方が背景の場合だけ終了する。背景からパネル内、パネル内から背景へのドラッグ、パネル内部のクリック、右クリックやホイール操作では終了しない。テキスト選択とスクロールは通常どおり利用できる。表示時は閉じるボタンへフォーカスを移す。
 
 - `ui_up` / `ui_down`：本文を3行相当スクロール。コントローラーの同名アクションでも操作可能。
 - `ui_page_up` / `ui_page_down`：表示領域の約90%を移動。

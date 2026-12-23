@@ -13,6 +13,14 @@ var _paths: Array[String] = []
 var _closed_count := 0
 var _behind_clicks := 0
 
+class InputProbe extends Node:
+	var count := 0
+
+	## 背面まで到達した未処理イベントを数える。[br]
+	## [param _event]: 未処理の入力イベント。
+	func _unhandled_input(_event: InputEvent) -> void:
+		count += 1
+
 
 ## 初期化完了後にテストを開始する。
 func _initialize() -> void:
@@ -30,6 +38,7 @@ func _run() -> void:
 		await _helper.finish(self, "LicenseViewer")
 		return
 	await _test_viewer()
+	await _test_close_input()
 	_test_error_process()
 	_cleanup()
 	await _helper.finish(self, "LicenseViewer")
@@ -166,6 +175,151 @@ func _test_viewer() -> void:
 	await _settle()
 	_helper.assert_equal(_closed_count, 3, "呼び出し元の破棄ではclosedを通知しない")
 	behind.queue_free()
+
+
+## フレームをまたぐ終了入力と、ドラッグの開始・終了位置を検証する。
+func _test_close_input() -> void:
+	_helper.change_test_name("終了入力の押下と解放")
+	var probe := InputProbe.new()
+	root.add_child(probe)
+	var viewer := _new_viewer([])
+	await _settle()
+	var count := _closed_count
+	_send_action("ui_cancel", false)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "解放だけでは終了しない")
+	_send_action("ui_cancel", true)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "押下時には終了しない")
+	await _settle()
+	_helper.assert_equal(_closed_count, count, "押下後も次のフレームまで表示する")
+	_send_action("ui_cancel", false)
+	viewer.close()
+	_helper.assert_equal(_closed_count, count + 1, "解放後のcloseとの競合でも1回通知する")
+	await _settle()
+	_helper.assert_equal(probe.count, 0, "別フレームの押下・解放を背面へ渡さない")
+
+	viewer = _new_viewer([])
+	await _settle()
+	var pressed := _key(KEY_ESCAPE, true)
+	root.push_input(pressed, true)
+	var repeat := _key(KEY_ESCAPE, true)
+	repeat.echo = true
+	root.push_input(repeat, true)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "キーリピートで終了しない")
+	# ui_cancelに標準で割り当てられた別の物理入力。
+	var joy := InputEventJoypadButton.new()
+	joy.button_index = JOY_BUTTON_B
+	joy.pressed = true
+	root.push_input(joy, true)
+	joy = joy.duplicate() as InputEventJoypadButton
+	joy.pressed = false
+	root.push_input(joy, true)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "別の物理入力の押下・解放では終了しない")
+	var other_device := _key(KEY_ESCAPE, false)
+	other_device.device = 1
+	root.push_input(other_device, true)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "別デバイスの解放では終了しない")
+	await _settle()
+	root.push_input(_key(KEY_ESCAPE, false), true)
+	_helper.assert_true(viewer.is_queued_for_deletion(), "記録したキーの解放で終了する")
+	_helper.assert_equal(probe.count, 0, "物理入力も背面へ渡さない")
+	await _settle()
+
+	viewer = _new_viewer([])
+	await _settle()
+	root.push_input(_key(KEY_ESCAPE, true), true)
+	root.focus_exited.emit()
+	root.push_input(_key(KEY_ESCAPE, false), true)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "フォーカス喪失後の解放で終了しない")
+	root.push_input(repeat, true)
+	root.push_input(_key(KEY_ESCAPE, false), true)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "リピートから新たに押下を記録しない")
+	_action("ui_cancel")
+	_helper.assert_true(viewer.is_queued_for_deletion(), "同一フレームの押下・解放でも終了する")
+	await _settle()
+
+	viewer = _new_viewer([])
+	await _settle()
+	_send_action("ui_cancel", true)
+	viewer.close()
+	_helper.assert_true(viewer.is_queued_for_deletion(), "外部closeは解放を待たない")
+	_send_action("ui_cancel", false)
+	await _settle()
+	probe.queue_free()
+
+	viewer = _new_viewer([])
+	await _settle()
+	var button_position := (viewer.get_node("%CloseButton") as Button).get_global_rect().get_center()
+	_mouse_button(button_position, MOUSE_BUTTON_LEFT, true)
+	await _settle()
+	_helper.assert_false(viewer.is_queued_for_deletion(), "標準Buttonも押下中は終了しない")
+	_mouse_button(button_position, MOUSE_BUTTON_LEFT, false)
+	_helper.assert_true(viewer.is_queued_for_deletion(), "標準Buttonの解放時に終了する")
+	await _settle()
+
+	_helper.change_test_name("背景クリックの開始・終了位置")
+	var behind := Button.new()
+	behind.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	behind.pressed.connect(_on_behind_pressed)
+	root.add_child(behind)
+	viewer = _new_viewer([])
+	await _settle()
+	var inside := (viewer.get_node("%ScrollContainer") as Control).get_global_rect().get_center()
+	var outside := Vector2(1, 1)
+	for positions in [[outside, inside], [inside, outside], [inside, inside]]:
+		_mouse_button(positions[0], MOUSE_BUTTON_LEFT, true)
+		await process_frame
+		_mouse_button(positions[1], MOUSE_BUTTON_LEFT, false)
+		await _settle()
+		_helper.assert_false(viewer.is_queued_for_deletion(), "両端が背景でなければ終了しない")
+	await _click(outside, MOUSE_BUTTON_RIGHT)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "右クリックでは終了しない")
+	_mouse_button(outside, MOUSE_BUTTON_LEFT, true)
+	root.focus_exited.emit()
+	_mouse_button(outside, MOUSE_BUTTON_LEFT, false)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "フォーカス喪失時に背景押下も解除する")
+	_mouse_button(outside, MOUSE_BUTTON_LEFT, true)
+	await process_frame
+	_mouse_button(outside, MOUSE_BUTTON_LEFT, false)
+	_helper.assert_true(viewer.is_queued_for_deletion(), "背景で押して背景で離すと終了する")
+	await _settle()
+	_helper.assert_equal(_behind_clicks, 0, "ドラッグと終了クリックを背面GUIへ渡さない")
+	behind.queue_free()
+
+
+## 単一のアクションイベントを送る。[br]
+## [param action]: アクション名。[br]
+## [param pressed]: 押下ならtrue、解放ならfalse。
+func _send_action(action: StringName, pressed: bool) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = pressed
+	root.push_input(event, true)
+
+
+## 物理キーのイベントを生成する。[br]
+## [param code]: キーコード。[br]
+## [param pressed]: 押下ならtrue、解放ならfalse。
+func _key(code: Key, pressed: bool) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = pressed
+	return event
+
+
+## 移動を含む単一のマウスボタンイベントを送る。[br]
+## [param position]: ビューポート座標。[br]
+## [param button]: マウスボタン。[br]
+## [param pressed]: 押下ならtrue、解放ならfalse。
+func _mouse_button(position: Vector2, button: MouseButton, pressed: bool) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = position
+	root.push_input(motion, true)
+	var event := InputEventMouseButton.new()
+	event.position = position
+	event.button_index = button
+	event.pressed = pressed
+	root.push_input(event, true)
 
 
 ## 異常系を別プロセスで検証し、期待したエラー以外の実装エラーを区別する。

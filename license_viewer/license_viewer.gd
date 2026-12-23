@@ -16,6 +16,8 @@ const LicenseProvider := preload("godot_license_provider.gd")
 
 var _closing := false
 var _sections := PackedStringArray()
+var _cancel_press: InputEvent
+var _background_pressed := false
 
 @onready var _root: Control = %Root
 @onready var _title_label: Label = %TitleLabel
@@ -23,6 +25,7 @@ var _sections := PackedStringArray()
 @onready var _scroll: ScrollContainer = %ScrollContainer
 @onready var _container: VBoxContainer = %LicenseContainer
 @onready var _input_blocker: Control = %InputBlocker
+@onready var _panel: Control = %PanelContainer
 
 
 ## 表示内容を一度だけ生成し、フォーカスをビューア内へ移す。
@@ -32,6 +35,7 @@ func _ready() -> void:
 	_scroll.get_v_scroll_bar().focus_mode = Control.FOCUS_ALL
 	_close_button.pressed.connect(close)
 	_input_blocker.gui_input.connect(_on_background_input)
+	get_window().focus_exited.connect(_reset_close_input)
 	for path in license_paths:
 		_sections.append(_read_license(path))
 	_sections.append_array(LicenseProvider.get_sections())
@@ -54,14 +58,55 @@ func close() -> void:
 	queue_free()
 
 
-## キャンセルと本文スクロールを処理し、フォーカスをビューア内に保つ。[br]
+## 終了操作、フォーカス移動、スクロールの順に入力を振り分ける。[br]
 ## [param event]: ビューポートの入力イベント。
 func _input(event: InputEvent) -> void:
-	if event.is_action("ui_cancel"):
-		get_viewport().set_input_as_handled()
-		if event.is_action_pressed("ui_cancel"):
-			close()
+	if _handle_cancel_input(event):
 		return
+	if _handle_focus_input(event):
+		return
+	_handle_scroll_input(event)
+
+
+## キャンセルの押下を記録し、同じ入力の解放を消費してから終了する。[br]
+## [param event]: ビューポートの入力イベント。
+func _handle_cancel_input(event: InputEvent) -> bool:
+	# 修飾キーを先に離しても、受け付けたキーの解放を見失わない。
+	if _cancel_press != null and _is_same_cancel_input(event) and event.is_released():
+		get_viewport().set_input_as_handled()
+		_cancel_press = null
+		close()
+		return true
+	if not event.is_action("ui_cancel"):
+		return false
+	get_viewport().set_input_as_handled()
+	if event.is_action_pressed("ui_cancel") and not event.is_echo() and _cancel_press == null:
+		_cancel_press = event.duplicate() as InputEvent
+	return true
+
+
+## デバイスと物理入力を比較し、別の入力の解放による終了を防ぐ。[br]
+## [param event]: 記録済みの押下と比較する入力イベント。
+func _is_same_cancel_input(event: InputEvent) -> bool:
+	if event.get_class() != _cancel_press.get_class() or event.device != _cancel_press.device:
+		return false
+	if event is InputEventKey:
+		var key := _cancel_press as InputEventKey
+		if key.physical_keycode != KEY_NONE:
+			return event.physical_keycode == key.physical_keycode and event.location == key.location
+		return event.keycode == key.keycode and event.location == key.location
+	return _cancel_press.is_match(event, false)
+
+
+## フォーカス喪失時に、解放を待っている終了操作を解除する。
+func _reset_close_input() -> void:
+	_cancel_press = null
+	_background_pressed = false
+
+
+## フォーカス循環と左右入力の遮断を処理する。[br]
+## [param event]: ビューポートの入力イベント。
+func _handle_focus_input(event: InputEvent) -> bool:
 	if event.is_action("ui_focus_next") or event.is_action("ui_focus_prev"):
 		get_viewport().set_input_as_handled()
 		if event.is_pressed():
@@ -69,10 +114,16 @@ func _input(event: InputEvent) -> void:
 				_scroll.get_v_scroll_bar().grab_focus()
 			else:
 				_close_button.grab_focus()
-		return
+		return true
 	if event.is_action("ui_left") or event.is_action("ui_right"):
 		get_viewport().set_input_as_handled()
-		return
+		return true
+	return false
+
+
+## 本文のナビゲーションを押下時に処理する。[br]
+## [param event]: ビューポートの入力イベント。
+func _handle_scroll_input(event: InputEvent) -> void:
 	var movement := 0
 	if event.is_action_pressed("ui_down", true):
 		movement = body_font_size * 3
@@ -97,16 +148,24 @@ func _unhandled_input(_event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-## 背景の左クリック完了だけを終了操作として扱う。[br]
+## 背景で押し、パネル外で解放した左クリックだけで終了する。[br]
 ## [param event]: 背景のControlが受け取ったイベント。
 func _on_background_input(event: InputEvent) -> void:
 	_input_blocker.accept_event()
-	if (
-			close_on_background_click
-			and event is InputEventMouseButton
-			and event.button_index == MOUSE_BUTTON_LEFT
-			and not event.pressed
-	):
+	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if event.pressed:
+		_background_pressed = close_on_background_click
+		return
+	var panel_position: Vector2 = _panel.get_global_transform().affine_inverse() * (
+		_input_blocker.get_global_transform() * event.position
+	)
+	var should_close := (
+		_background_pressed and close_on_background_click
+		and not Rect2(Vector2.ZERO, _panel.size).has_point(panel_position)
+	)
+	_background_pressed = false
+	if should_close:
 		close()
 
 
