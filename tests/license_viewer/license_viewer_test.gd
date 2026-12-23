@@ -1,0 +1,257 @@
+extends SceneTree
+
+const TestHelper := preload("res://test_helper/test_helper.gd")
+const Provider := preload("res://license_viewer/godot_license_provider.gd")
+const ViewerScene := preload("res://license_viewer/license_viewer.tscn")
+
+const FIRST := "日本語とEnglish\n[b]literal[/b] <>&%\\\n\nLast line\n"
+var _second := "Second license\n" + "long_path_without_spaces/".repeat(60)
+
+var _helper := TestHelper.new(false)
+var _directory: String
+var _paths: Array[String] = []
+var _closed_count := 0
+var _behind_clicks := 0
+
+
+## 初期化完了後にテストを開始する。
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+## 実API、ファイル、入力、破棄を検証し、異常系は別プロセスでログまで確認する。
+func _run() -> void:
+	if "--file-errors" in OS.get_cmdline_user_args():
+		await _test_file_errors()
+		await _helper.finish(self, "ExpectedFileErrors")
+		return
+	_test_provider()
+	if not _create_files():
+		await _helper.finish(self, "LicenseViewer")
+		return
+	await _test_viewer()
+	_test_error_process()
+	_cleanup()
+	await _helper.finish(self, "LicenseViewer")
+
+
+## 全partsの対応関係と全APIの原文が欠落しないことを確認する。
+func _test_provider() -> void:
+	_helper.change_test_name("GodotLicenseProvider")
+	var sections := Provider.get_sections()
+	var text := "\n\n".join(sections)
+	_helper.assert_false(Engine.get_license_text().is_empty(), "本体ライセンスを取得できる")
+	_helper.assert_true(Engine.get_license_text() in text, "本体の全文を保持する")
+	var components := Engine.get_copyright_info()
+	_helper.assert_false(components.is_empty(), "コンポーネント情報を取得できる")
+	var complete := true
+	for component in components:
+		complete = complete and str(component["name"]) in text
+		for part: Dictionary in component["parts"]:
+			complete = complete and str(part["license"]) in text
+			for file: String in part["files"]:
+				complete = complete and file in text
+			for owner: String in part["copyright"]:
+				complete = complete and owner in text
+	_helper.assert_true(complete, "全コンポーネント・partsの情報を保持する")
+	var licenses := Engine.get_license_info()
+	_helper.assert_false(licenses.is_empty(), "ライセンス辞書を取得できる")
+	for identifier: String in licenses:
+		complete = complete and identifier in text and str(licenses[identifier]) in text
+	_helper.assert_true(complete, "全識別子と本文を保持する")
+	var fixture: Array[Dictionary] = [{"name": "component", "parts": [
+		{"files": ["first/file"], "copyright": ["Owner A"], "license": "A or B"},
+		{"files": ["second/file", "third/file"], "copyright": ["Owner B", "Owner C"], "license": "C and D"},
+	]}]
+	var formatted := Provider.format_copyrights(fixture)
+	_helper.assert_true("first/file\nCopyright:\nOwner A\nLicense: A or B" in formatted, "1番目の対応を保持する")
+	_helper.assert_true("second/file\nthird/file\nCopyright:\nOwner B\nOwner C\nLicense: C and D" in formatted, "2番目の対応と複合識別子を保持する")
+	_helper.assert_true("A or B\n\nraw\n[b]text[/b]\n" in Provider.format_licenses({"A or B": "raw\n[b]text[/b]\n"}), "本文と識別子を改変しない")
+
+
+## テスト専用ディレクトリに既知の3ファイルだけを生成する。
+func _create_files() -> bool:
+	_directory = "user://license_viewer_test_%d" % Time.get_ticks_usec()
+	var error := DirAccess.make_dir_absolute(_directory)
+	_helper.assert_equal(error, OK, "専用ディレクトリを作成する")
+	if error != OK:
+		return false
+	var texts := [FIRST, _second, ""]
+	for index in texts.size():
+		var path := _directory.path_join("%d.txt" % index)
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		_helper.assert_true(file != null, "一時ファイルを作成する")
+		if file == null:
+			_cleanup()
+			return false
+		_paths.append(path)
+		file.store_string(texts[index])
+		file.close()
+	return true
+
+
+## シーンとファイル順、長文レイアウト、各終了経路、背景GUIへの遮断を確認する。
+func _test_viewer() -> void:
+	_helper.change_test_name("表示と入力")
+	root.size = Vector2i(1280, 720)
+	var behind := Button.new()
+	behind.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	behind.pressed.connect(_on_behind_pressed)
+	root.add_child(behind)
+	var viewer := _new_viewer([_paths[0], _paths[1]])
+	await _settle()
+	var text := viewer.get_display_text()
+	_helper.assert_true(text.begins_with(FIRST + "\n\n" + _second), "指定順で原文を保持する")
+	_helper.assert_true(text.find(_second) < text.find(Engine.get_license_text()), "ゲームの後にGodotを表示する")
+	var close_button := viewer.get_node("%CloseButton") as Button
+	var scroll := viewer.get_node("%ScrollContainer") as ScrollContainer
+	_helper.assert_true(close_button.has_focus(), "表示直後に閉じるボタンへフォーカスする")
+	_helper.assert_true(close_button.icon != null and close_button.icon.get_width() == 64, "SVGをインポートできる")
+	var labels := viewer.find_children("*", "RichTextLabel", true, false)
+	_helper.assert_equal((labels[0] as RichTextLabel).get_parsed_text(), FIRST, "BBCodeを解釈しない")
+	_helper.assert_equal((labels[0] as RichTextLabel).auto_translate_mode, Node.AUTO_TRANSLATE_MODE_DISABLED, "本文の翻訳を無効にする")
+	for size in [Vector2i(1280, 720), Vector2i(640, 360), Vector2i(1600, 900)]:
+		root.size = size
+		await _settle()
+		_helper.assert_true(scroll.get_h_scroll_bar().max_value <= scroll.size.x + 1, "長いパスでも横スクロールを必要としない")
+		for label: RichTextLabel in labels:
+			_helper.assert_true(label.size.x <= scroll.size.x + 1 and label.get_content_width() <= label.size.x + 1, "本文が表示幅に収まる")
+		_helper.assert_true(close_button.get_global_rect().end.x <= root.get_visible_rect().size.x, "閉じるボタンが画面内に収まる")
+		_helper.assert_true(scroll.get_global_rect().end.y <= root.get_visible_rect().size.y, "スクロール領域が画面内に収まる")
+		_helper.assert_true(scroll.size.y > 0 and scroll.get_v_scroll_bar().max_value > scroll.size.y, "本文の縦スクロール領域がある")
+	_action("ui_end")
+	await _settle()
+	_helper.assert_true(scroll.scroll_vertical > 0, "キー操作で末尾へスクロールする")
+	_helper.assert_true(absf(scroll.get_v_scroll_bar().value - (scroll.get_v_scroll_bar().max_value - scroll.get_v_scroll_bar().page)) <= 1, "末尾まで到達する")
+	_action("ui_home")
+	_helper.assert_equal(scroll.scroll_vertical, 0, "先頭へ戻れる")
+	_action("ui_down")
+	_helper.assert_true(scroll.scroll_vertical > 0, "方向入力でスクロールする")
+	_action("ui_focus_next")
+	_helper.assert_true(scroll.get_v_scroll_bar().has_focus(), "Tabでスクロールバーへ移動する")
+	_action("ui_focus_next")
+	_helper.assert_true(close_button.has_focus(), "フォーカスがビューア内で循環する")
+	await _click(scroll.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "パネル内部のクリックでは閉じない")
+	await _click(Vector2(1, 1), MOUSE_BUTTON_WHEEL_DOWN)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "背景のホイールでは閉じない")
+	viewer.close_on_background_click = false
+	await _click(Vector2(1, 1), MOUSE_BUTTON_LEFT)
+	_helper.assert_false(viewer.is_queued_for_deletion(), "無効時は背景クリックで閉じない")
+	_helper.assert_equal(_behind_clicks, 0, "背景のGUIへクリックを通さない")
+	var reference: WeakRef = weakref(viewer)
+	await _click(close_button.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+	_helper.assert_equal(_closed_count, 1, "閉じるボタンで1回通知する")
+	_helper.assert_null(reference.get_ref(), "終了後に破棄される")
+
+	viewer = _new_viewer([])
+	_helper.assert_true(Engine.get_license_text() in viewer.get_display_text(), "未指定でもGodot情報を表示する")
+	reference = weakref(viewer)
+	_action("ui_cancel")
+	viewer.close()
+	_action("ui_cancel")
+	_helper.assert_equal(_closed_count, 2, "キャンセルとcloseの競合でも1回通知する")
+	await _settle()
+	_helper.assert_null(reference.get_ref(), "キャンセル後に破棄される")
+
+	viewer = _new_viewer([])
+	await _settle()
+	reference = weakref(viewer)
+	await _click(Vector2(1, 1), MOUSE_BUTTON_LEFT)
+	_helper.assert_equal(_closed_count, 3, "有効時は背景クリックで終了する")
+	_helper.assert_null(reference.get_ref(), "背景クリック後に破棄される")
+	_helper.assert_equal(_behind_clicks, 0, "終了クリックも背面へ伝播しない")
+	viewer = _new_viewer([])
+	viewer.queue_free()
+	await _settle()
+	_helper.assert_equal(_closed_count, 3, "呼び出し元の破棄ではclosedを通知しない")
+	behind.queue_free()
+
+
+## 異常系を別プロセスで検証し、期待したエラー以外の実装エラーを区別する。
+func _test_error_process() -> void:
+	_helper.change_test_name("異常系のログ")
+	var output: Array = []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--script", "res://tests/license_viewer/license_viewer_test.gd", "--", "--file-errors"], output, true)
+	var log := "\n".join(output)
+	_helper.assert_equal(code, 0, "異常系プロセスが検証に成功する")
+	_helper.assert_true("ExpectedFileErrors tests passed" in log, "異常系の完了を確認する")
+	_helper.assert_expected_error(log, "License file could not be read: 'user://missing_license_viewer_test.txt'", "存在しないパスをログへ出力する")
+	_helper.assert_expected_error(log, "empty path", "空パスをログへ出力する")
+	_helper.assert_expected_error(log, "empty file", "空ファイルをログへ出力する")
+	_helper.assert_equal(log.count("ERROR:"), 3, "期待する3件だけをエラーとして出力する")
+	_helper.assert_false("SCRIPT ERROR" in log, "予期しないスクリプトエラーがない")
+
+
+## 正常ファイルを異常項目の後にも読み込み、失敗が画面で分かることを確認する。
+func _test_file_errors() -> void:
+	if not _create_files():
+		return
+	var viewer := _new_viewer([_paths[0], "user://missing_license_viewer_test.txt", "", _paths[2], _paths[1]])
+	var text := viewer.get_display_text()
+	_helper.assert_true(text.begins_with(FIRST), "先頭の正常ファイルを保持する")
+	_helper.assert_true(_second in text and Engine.get_license_text() in text, "失敗後も正常項目とGodotを表示する")
+	_helper.assert_true("user://missing_license_viewer_test.txt" in text and "empty path" in text and "empty file" in text, "各失敗を画面へ表示する")
+	viewer.queue_free()
+	await _settle()
+	_cleanup()
+
+
+## 指定したパスを設定してビューアを生成する。[br]
+## [param paths]: 配列順に読み込むファイルのパス。
+func _new_viewer(paths: Array[String]) -> LicenseViewer:
+	var viewer := ViewerScene.instantiate() as LicenseViewer
+	viewer.license_paths = paths
+	viewer.closed.connect(_on_closed)
+	root.add_child(viewer)
+	return viewer
+
+
+## 通常終了の通知数を記録する。
+func _on_closed() -> void:
+	_closed_count += 1
+
+
+## 背景GUIが受け取ったクリック数を記録する。
+func _on_behind_pressed() -> void:
+	_behind_clicks += 1
+
+
+## マウス移動とボタンの押下・解放をビューポートへ送る。[br]
+## [param position]: ビューポート座標。[br]
+## [param button]: 送信するマウスボタン。
+func _click(position: Vector2, button: MouseButton) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = position
+	root.push_input(motion, true)
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = position
+		event.button_index = button
+		event.pressed = pressed
+		root.push_input(event, true)
+	await _settle()
+
+
+## 既定のUIアクションの押下と解放を送る。[br]
+## [param action]: 送信するアクション名。
+func _action(action: String) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventAction.new()
+		event.action = action
+		event.pressed = pressed
+		root.push_input(event, true)
+
+
+## コンテナのサイズ更新と遅延破棄を待つ。
+func _settle() -> void:
+	for index in 4:
+		await process_frame
+
+
+## このテストで生成した既知のファイルと専用ディレクトリのみを削除する。
+func _cleanup() -> void:
+	for path in _paths:
+		_helper.assert_equal(DirAccess.remove_absolute(path), OK, "生成ファイルを削除する")
+	_paths.clear()
+	_helper.assert_equal(DirAccess.remove_absolute(_directory), OK, "専用ディレクトリを削除する")
