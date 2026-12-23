@@ -89,7 +89,11 @@ func _handle_cancel_input(event: InputEvent) -> bool:
 	if not event.is_action(cancel_action):
 		return false
 	get_viewport().set_input_as_handled()
-	if event.is_action_pressed(cancel_action) and not event.is_echo() and _cancel_press == null:
+	if (
+			event.is_action_pressed(cancel_action)
+			and not event.is_echo()
+			and _cancel_press == null
+	):
 		_cancel_press = event.duplicate() as InputEvent
 	return true
 
@@ -97,7 +101,10 @@ func _handle_cancel_input(event: InputEvent) -> bool:
 ## 初期化時またはアクション削除の検出時に検証し、無効ならキャンセル操作を停止する。
 func _validate_cancel_action() -> void:
 	_cancel_press = null
-	_cancel_action_valid = not cancel_action.is_empty() and InputMap.has_action(cancel_action)
+	_cancel_action_valid = (
+			not cancel_action.is_empty()
+			and InputMap.has_action(cancel_action)
+	)
 	if not _cancel_action_valid:
 		push_warning("LicenseViewer cancel action is unavailable: '%s'" % cancel_action)
 
@@ -110,7 +117,10 @@ func _is_same_cancel_input(event: InputEvent) -> bool:
 	if event is InputEventKey:
 		var key := _cancel_press as InputEventKey
 		if key.physical_keycode != KEY_NONE:
-			return event.physical_keycode == key.physical_keycode and event.location == key.location
+			return (
+					event.physical_keycode == key.physical_keycode
+					and event.location == key.location
+			)
 		return event.keycode == key.keycode and event.location == key.location
 	return _cancel_press.is_match(event, false)
 
@@ -132,6 +142,8 @@ func _handle_focus_input(event: InputEvent) -> bool:
 			else:
 				_close_button.grab_focus()
 		return true
+	
+	# 左右の方向入力による標準機能としてのフォーカス移動を防ぐ。
 	if event.is_action("ui_left") or event.is_action("ui_right"):
 		get_viewport().set_input_as_handled()
 		return true
