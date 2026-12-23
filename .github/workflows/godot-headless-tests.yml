@@ -41,3 +41,6 @@ jobs:
 
       - name: Run TestHelper test
         run: godot --headless --path . --script tests/test_helper/test_helper_test.gd
+
+      - name: Run LicenseViewer test
+        run: godot --headless --path . --script tests/license_viewer/license_viewer_test.gd
