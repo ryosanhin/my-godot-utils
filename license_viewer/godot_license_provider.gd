@@ -8,18 +8,24 @@ static func get_sections() -> PackedStringArray:
 	var engine_text := Engine.get_license_text()
 	var copyrights := Engine.get_copyright_info()
 	var licenses := Engine.get_license_info()
+	
 	var sections := PackedStringArray()
+
 	if engine_text.is_empty():
-		engine_text = _report_missing("Engine.get_license_text()")
-	sections.append("Godot Engine\n\n" + engine_text)
+		sections.append(_report_missing("Engine.get_license_text()"))
+	else:
+		sections.append("【Godot Engine】\n\n" + engine_text)
+
 	if copyrights.is_empty():
 		sections.append(_report_missing("Engine.get_copyright_info()"))
 	else:
-		sections.append("Godot component copyrights\n\n" + format_copyrights(copyrights))
+		sections.append("【Godot component copyrights】\n\n" + format_copyrights(copyrights))
+	
 	if licenses.is_empty():
 		sections.append(_report_missing("Engine.get_license_info()"))
 	else:
-		sections.append("Godot third-party licenses\n\n" + format_licenses(licenses))
+		sections.append("【Godot third-party licenses】\n\n" + format_licenses(licenses))
+	
 	return sections
 
 
