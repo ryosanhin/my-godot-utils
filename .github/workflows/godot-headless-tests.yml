@@ -50,5 +50,6 @@ jobs:
 
       - name: Run AudioSettingsPanel test
         run: godot --headless --path . --script tests/settings_management/audio_settings_panel_test.gd
+
       - name: Run LicenseViewer test
         run: godot --headless --path . --script tests/license_viewer/license_viewer_test.gd

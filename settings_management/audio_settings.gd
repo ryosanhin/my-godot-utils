@@ -82,9 +82,9 @@ func set_sfx_volume(value: float) -> void:
 ## 初期設定に戻す。保存しない。不正な初期値は1.0とする。
 func reset_to_defaults() -> void:
 	_set_volumes(
-		_convert_volume(default_master_volume, 1.0),
-		_convert_volume(default_music_volume, 1.0),
-		_convert_volume(default_sfx_volume, 1.0)
+			_convert_volume(default_master_volume, 1.0),
+			_convert_volume(default_music_volume, 1.0),
+			_convert_volume(default_sfx_volume, 1.0)
 	)
 
 
