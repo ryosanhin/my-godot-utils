@@ -85,7 +85,7 @@ APIからの有限値は0～1へ制限し、NaN・無限大は変更を無視し
 `preview_enabled` はready前に指定します（標準false）。有効時の試聴ボタンで `sfx_preview_requested` を通知し、ゲーム側が再生を接続します。
 
 `VolumeSliderRow` は `title` で表示名を指定します。`display_volume(value)` は通知なしの表示更新、`get_displayed_volume()` は表示値、`get_slider()` はフォーカス等のための操作対象です。
-`volume_changed(value: float)` はユーザー変更を線形音量で通知します。スライダーは0～100、刻み1。モデルの小数値は表示だけ1%へ丸め、操作前の値を書き戻しません。
+`volume_changed(value: float)` はユーザー変更を線形音量で通知します。スライダーは0～100、刻み1。モデルの小数値は表示だけ1%刻みへ丸め、正の音量は最低1%と表示します。内部音量が0の場合だけ0%と表示し、操作前の値を書き戻しません。
 百分率ラベルはThemeのフォントから必要幅を確保するため、桁数でスライダー幅が変わりません。
 外部コードで表示だけ更新する場合は `display_volume()` を使用してください。
 

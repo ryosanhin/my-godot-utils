@@ -54,21 +54,23 @@ func _run() -> void:
 	settings.set_master_volume(0.57)
 	_helper.assert_equal(slider.value, 57.0, "外部の変更を表示へ同期する")
 	_helper.assert_equal(_changes, 2, "外部変更も一度だけ通知する")
-	for row: Node in panel.find_children("*", "VolumeSliderRow", true, false):
-		if row.title == "BGM":
-			_helper.assert_equal(row.get_displayed_volume(), 0.63, "BGM初期値も同期する")
-			row.get_slider().value = 33.0
-			_helper.assert_equal(settings.get_music_volume(), 0.33, "BGM行はBGMだけを変更する")
-		elif row.title == "SFX":
-			row.get_slider().value = 22.0
-			_helper.assert_equal(settings.get_sfx_volume(), 0.22, "SFX行はSFXだけを変更する")
+	var music_row := panel.get_node("%MusicVolumeRow") as VolumeSliderRow
+	var sfx_row := panel.get_node("%SfxVolumeRow") as VolumeSliderRow
+	music_row.title = "Music renamed"
+	sfx_row.title = "Effects renamed"
+	_helper.assert_equal(music_row.get_displayed_volume(), 0.63, "BGM初期値も同期する")
+	music_row.get_slider().value = 33.0
+	_helper.assert_equal(settings.get_music_volume(), 0.33, "BGM行はBGMだけを変更する")
+	sfx_row.get_slider().value = 22.0
+	_helper.assert_equal(settings.get_sfx_volume(), 0.22, "SFX行はSFXだけを変更する")
 	panel.sfx_preview_requested.connect(_count_preview)
-	for button: Button in panel.find_children("*", "Button", true, false):
-		if button.text == "Reset to defaults":
-			button.pressed.emit()
-			_helper.assert_equal(slider.value, 42.0, "リセット後にUIを同期する")
-		elif button.text == "Preview SFX":
-			button.pressed.emit()
+	var reset_button := panel.get_node("%ResetButton") as Button
+	var preview_button := panel.get_node("%PreviewButton") as Button
+	reset_button.text = "Reset renamed"
+	preview_button.text = "Preview renamed"
+	reset_button.pressed.emit()
+	_helper.assert_equal(slider.value, 42.0, "リセット後にUIを同期する")
+	preview_button.pressed.emit()
 	_helper.assert_equal(_previews, 1, "試聴要求はボタン操作で一度発生する")
 	_helper.assert_false(FileAccess.file_exists(settings.settings_path), "リセットでも保存しない")
 	_helper.assert_equal(settings.save(), OK, "ゲーム側の保存APIで保存できる")
@@ -85,6 +87,15 @@ func _run() -> void:
 	_helper.assert_false((panel.get_initial_focus_control() as HSlider).editable, "未接続のパネルは操作を無効化する")
 	panel.bind_settings(settings)
 	_helper.assert_equal((panel.get_initial_focus_control() as HSlider).value, 19.0, "再生成してもモデルの値を表示する")
+	settings.set_master_volume(0.004)
+	var tiny_slider := panel.get_initial_focus_control() as HSlider
+	_helper.assert_equal(tiny_slider.value, 1.0, "微小な正の音量は1%の位置に表示する")
+	var tiny_label := tiny_slider.get_parent().get_node("%ValueLabel") as Label
+	_helper.assert_equal(tiny_label.text, "1%", "微小な正の音量を0%と表示しない")
+	_helper.assert_equal(settings.get_master_volume(), 0.004, "表示更新では内部の音量精度を維持する")
+	tiny_slider.value = 0.0
+	_helper.assert_equal(settings.get_master_volume(), 0.0, "1%の表示から0へ操作して無音にできる")
+	_helper.assert_equal(tiny_label.text, "0%", "音量0は0%と表示する")
 	var other := AudioSettings.new()
 	other.master_bus = &"NoUIBusMaster"
 	other.music_bus = &"NoUIBusMusic"

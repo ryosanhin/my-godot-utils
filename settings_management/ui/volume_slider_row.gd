@@ -20,12 +20,14 @@ func _ready() -> void:
 	display_volume(1.0)
 
 
-## 通知なしで表示を更新する。非有限値は無視する。[br]
+## 通知なしで表示を更新する。正の音量は最低1%で表示し、非有限値は無視する。[br]
 ## [param value]: 線形音量。
 func display_volume(value: float) -> void:
 	if not is_finite(value):
 		return
 	var percent := clampf(value, 0.0, 1.0) * 100.0
+	if percent > 0.0:
+		percent = maxf(1.0, percent)
 	_slider.set_value_no_signal(percent)
 	_update_label(_slider.value)
 
