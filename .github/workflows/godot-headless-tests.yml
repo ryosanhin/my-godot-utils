@@ -53,3 +53,6 @@ jobs:
 
       - name: Run LicenseViewer test
         run: godot --headless --path . --script tests/license_viewer/license_viewer_test.gd
+
+      - name: Run FloatingText test
+        run: godot --headless --path . --script tests/floating_text/floating_text_test.gd
