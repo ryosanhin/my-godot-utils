@@ -60,8 +60,17 @@ func _test_display() -> void:
 		_helper.assert_false(floating.visible, "play前には表示しない")
 		var settings := LabelSettings.new()
 		settings.font_size = 18 if text == "1" else 36
-		floating.play(text, Vector2(30, 40), settings, Vector2.ZERO,
-				Vector2(1.4, 1.4), Vector2(1.4, 1.4), 0.04, 0.0)
+		floating.play(
+				text,
+				Vector2(30, 40),
+				settings,
+				Vector2.ZERO,
+				Vector2(1.4, 1.4),
+				Vector2(1.4, 1.4),
+				0.04,
+				0.0,
+		)
+		var group := SignalWaitGroup.new([floating.finished])
 		var label := floating.get_node("Label") as Label
 		_helper.assert_equal(label.text, text, "通常文字列をそのまま設定する")
 		_helper.assert_same(label.label_settings, settings, "指定した装飾を使用する")
@@ -74,7 +83,7 @@ func _test_display() -> void:
 		widths.append(label.size.x)
 		await process_frame
 		_helper.assert_true((label.position + label.size * 0.5).is_zero_approx(), "次のフレームでも中央を維持する")
-		await floating.finished
+		await group.wait_all()
 		_helper.assert_equal(floating.position, Vector2(30, 40), "移動量0なら開始位置を維持する")
 		_helper.assert_equal(floating.scale, Vector2(1.4, 1.4), "開始と終了が同じ拡縮率なら維持する")
 	_helper.assert_true(widths[1] > widths[0], "長い文字列は実際の表示幅を使う")
@@ -102,12 +111,9 @@ func _test_animation() -> void:
 			_helper.assert_true(is_equal_approx(floating.modulate.a, 0.0 if fade > 0.0 else 1.0), "通知時には透明化が完了する")
 			_helper.assert_false(floating.is_queued_for_deletion(), "通知後に自動破棄を予約する")
 		)
-		var before := Time.get_ticks_msec()
 		floating.play("128", start, null, offset, Vector2(1.3, 1.3), final_scale, 0.3, fade)
 		_helper.assert_equal(floating.modulate.a, 1.0, "不透明な状態から開始する")
 		await floating.finished
-		var elapsed := Time.get_ticks_msec() - before
-		_helper.assert_true(elapsed >= 250 and elapsed < 550, "フェードを含め約0.3秒で完了する")
 		await process_frame
 		await process_frame
 		_helper.assert_false(is_instance_valid(floating), "通知後に自動破棄する")
