@@ -28,7 +28,7 @@ func play(
 		initial_scale: Vector2,
 		final_scale: Vector2,
 		duration: float,
-		fade_duration: float
+		fade_duration: float,
 ) -> void:
 	if _is_started or is_queued_for_deletion():
 		push_warning("FloatingText.play() can only be called once.")
@@ -51,17 +51,41 @@ func play(
 		return
 	show()
 	var tween := create_tween().set_parallel(true)
-	tween.tween_property(self, "position", start_position + move_offset, duration).set_trans(
+	tween.tween_property(
+			self,
+			"position",
+			start_position + move_offset,
+			duration,
+	).set_trans(
 			Tween.TRANS_QUAD
-	).set_ease(Tween.EASE_OUT)
-	tween.tween_property(self, "scale", final_scale, duration).set_trans(
+	).set_ease(
+			Tween.EASE_OUT
+	)
+
+	tween.tween_property(
+			self,
+			"scale",
+			final_scale,
+			duration,
+	).set_trans(
 			Tween.TRANS_QUAD
-	).set_ease(Tween.EASE_OUT)
+	).set_ease(
+			Tween.EASE_OUT
+	)
+
 	var fade_time := clampf(fade_duration, 0.0, duration)
 	if fade_time > 0.0:
-		tween.tween_property(self, "modulate:a", 0.0, fade_time).set_delay(
+		tween.tween_property(
+				self,
+				"modulate:a",
+				0.0,
+				fade_time,
+		).set_delay(
 				duration - fade_time
-		).set_trans(Tween.TRANS_LINEAR)
+		).set_trans(
+				Tween.TRANS_LINEAR
+		)
+
 	tween.finished.connect(_complete)
 
 
