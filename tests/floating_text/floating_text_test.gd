@@ -158,10 +158,26 @@ func _test_shared_settings() -> void:
 	var short := _create_floating()
 	var long := _create_floating()
 	var group := SignalWaitGroup.new([short.finished, long.finished])
-	short.play("+10", Vector2.ZERO, settings, Vector2(50, 0),
-			Vector2.ONE, Vector2.ONE, 0.08, 0.08)
-	long.play("Item acquired", Vector2(10, 20), settings, Vector2(0, -40),
-			Vector2.ONE, Vector2(2, 2), 0.3, 0.0)
+	short.play(
+			"+10",
+			Vector2.ZERO,
+			settings,
+			Vector2(50, 0),
+			Vector2.ONE,
+			Vector2.ONE,
+			0.08,
+			0.08,
+	)
+	long.play(
+			"Item acquired",
+			Vector2(10, 20),
+			settings,
+			Vector2(0, -40),
+			Vector2.ONE,
+			Vector2(2, 2),
+			0.3,
+			0.0,
+	)
 	_observe_group(group)
 	await short.finished
 	_helper.assert_false(_group_done, "短い演出だけでは全件完了しない")
@@ -178,15 +194,40 @@ func _test_duplicates() -> void:
 	for duration in [0.08, 0.0]:
 		var floating := _create_floating()
 		var notifications: Array[int] = [0]
-		floating.finished.connect(func() -> void:
-			notifications[0] += 1
-			floating.play("inside finished", Vector2.ZERO, null, Vector2.ZERO,
-					Vector2.ONE, Vector2.ONE, 1.0, 0.0)
+		floating.finished.connect(
+				func() -> void:
+					notifications[0] += 1
+					floating.play(
+							"inside finished",
+							Vector2.ZERO,
+							null,
+							Vector2.ZERO,
+							Vector2.ONE,
+							Vector2.ONE,
+							1.0,
+							0.0,
+					)
 		)
-		floating.play("First", Vector2(20, 30), null, Vector2.ZERO,
-				Vector2.ONE, Vector2.ONE, duration, 0.0)
-		floating.play("Second", Vector2(999, 999), null, Vector2(500, 500),
-				Vector2(5, 5), Vector2(5, 5), 1.0, 1.0)
+		floating.play(
+				"First",
+				Vector2(20, 30),
+				null,
+				Vector2.ZERO,
+				Vector2.ONE,
+				Vector2.ONE,
+				duration,
+				0.0,
+		)
+		floating.play(
+				"Second",
+				Vector2(999, 999),
+				null,
+				Vector2(500, 500),
+				Vector2(5, 5),
+				Vector2(5, 5),
+				1.0,
+				1.0,
+		)
 		_helper.assert_equal((floating.get_node("Label") as Label).text, "First", "最初の文字列を維持する")
 		_helper.assert_equal(floating.position, Vector2(20, 30), "最初の位置を維持する")
 		await floating.finished
@@ -205,8 +246,16 @@ func _test_external_free() -> void:
 	parent.add_child(floating)
 	var notifications: Array[int] = [0]
 	floating.finished.connect(func() -> void: notifications[0] += 1)
-	floating.play("Interrupted", Vector2.ZERO, null, Vector2.UP,
-			Vector2.ONE, Vector2.ONE, 0.1, 0.05)
+	floating.play(
+			"Interrupted",
+			Vector2.ZERO,
+			null,
+			Vector2.UP,
+			Vector2.ONE,
+			Vector2.ONE,
+			0.1,
+			0.05,
+	)
 	parent.free()
 	await create_timer(0.2).timeout
 	_helper.assert_false(is_instance_valid(floating), "親とともに破棄する")
