@@ -70,7 +70,6 @@ func _test_display() -> void:
 				0.04,
 				0.0,
 		)
-		var group := SignalWaitGroup.new([floating.finished])
 		var label := floating.get_node("Label") as Label
 		_helper.assert_equal(label.text, text, "通常文字列をそのまま設定する")
 		_helper.assert_same(label.label_settings, settings, "指定した装飾を使用する")
@@ -81,9 +80,8 @@ func _test_display() -> void:
 		_helper.assert_true(label.size.x > 0.0, "表示サイズを初回から取得できる")
 		_helper.assert_true((label.position + label.size * 0.5).is_zero_approx(), "初回から中央に配置する")
 		widths.append(label.size.x)
-		await process_frame
-		_helper.assert_true((label.position + label.size * 0.5).is_zero_approx(), "次のフレームでも中央を維持する")
-		await group.wait_all()
+		await floating.finished
+		_helper.assert_true((label.position + label.size * 0.5).is_zero_approx(), "演出完了時にも中央を維持する")
 		_helper.assert_equal(floating.position, Vector2(30, 40), "移動量0なら開始位置を維持する")
 		_helper.assert_equal(floating.scale, Vector2(1.4, 1.4), "開始と終了が同じ拡縮率なら維持する")
 	_helper.assert_true(widths[1] > widths[0], "長い文字列は実際の表示幅を使う")
@@ -95,7 +93,7 @@ func _test_display() -> void:
 	await floating.finished
 
 
-## 移動・拡縮・透明化の終点と通知順序、演出全体の時間を確認する。
+## 移動・拡縮・透明化の終点と通知順序、自動破棄を確認する。
 func _test_animation() -> void:
 	_helper.change_test_name("演出の完了と自動破棄")
 	for fade in [0.0, 0.1, 1.0, -1.0]:
@@ -209,7 +207,7 @@ func _test_external_free() -> void:
 	floating.finished.connect(func() -> void: notifications[0] += 1)
 	floating.play("Interrupted", Vector2.ZERO, null, Vector2.UP,
 			Vector2.ONE, Vector2.ONE, 0.1, 0.05)
-	parent.queue_free()
+	parent.free()
 	await create_timer(0.2).timeout
 	_helper.assert_false(is_instance_valid(floating), "親とともに破棄する")
 	_helper.assert_equal(notifications[0], 0, "外部破棄を正常完了として通知しない")
