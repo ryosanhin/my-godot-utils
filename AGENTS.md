@@ -23,6 +23,7 @@ my-godot-utilsは、Godot v4.8とGDScriptで開発を行うGodot向け便利ツ�
 - `license_viewer/README.md`：ライセンス情報の取得・表示と導入に関する説明
 - `floating_text/README.md`：汎用ポップアップテキストの表示・演出と導入に関する説明
 - `signal_wait_group/README.md`：複数のSignalの発火待機に関する説明
+- `addons/sprite_assembler/README.md`：トリミング済みスプライトのシーン生成プラグインに関する説明
 - `test_helper/README.md`：テスト実行補助スクリプトに関する説明
 - `transition_management/README.md`：画面切り替え演出スクリプトに関する説明
 
@@ -53,3 +54,4 @@ GDScriptを追加・変更する際は、[GDScriptコーディングスタイル
 - 動作確認・テストの結果
 - 未確認の事項や既知の問題
 - 作成したコミットやPR
+
