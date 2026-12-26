@@ -1,6 +1,6 @@
 # 音声設定と設定UI
 
-Godot 4.7.x / GDScript用。音量はメモリ上で保持して即時反映し、ファイルへの保存はゲーム側が明示的に行います。
+音量はメモリ上で保持して即時反映し、ファイルへの保存はゲーム側が明示的に行います。
 **`persistence_enabled` の初期値は `false`。無効時はファイルの読み込み・存在確認・作成・変更・削除を一切行いません。** Webとスタンドアロンの自動判定はありません。
 
 ## 構成と導入
@@ -183,7 +183,7 @@ godot --headless --path . --script tests/settings_management/audio_settings_pane
 
 既存TestHelperを使用します。専用一時ディレクトリのファイルだけを作成・削除し、バスを変更するテストは元のレイアウトを復元します。
 破損ファイルの検証では意図したConfigFileのparse errorがログに出ます。テスト終了コードとアサーション結果で判定してください。
-既存Actionsに三つのテストを追加し、起動条件とGodot 4.7.1の設定は維持しています。
+上記の三つのテストは[GitHub Actions](../.github/workflows/godot-headless-tests.yml)でも実行します。
 
 実機で以下を確認してください。
 
