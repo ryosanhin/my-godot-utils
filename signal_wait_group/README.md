@@ -1,6 +1,6 @@
 # SignalWaitGroup
 
-複数のSignalを登録し、すべての発火または最初の1件を待ちます。Godot 4.7.x向けで、`signal_wait_group.gd` 単体で使用できます。
+複数のSignalを登録し、すべての発火または最初の1件を待ちます。`signal_wait_group.gd` 単体で使用できます。
 
 ## すべての発火を待つ
 
