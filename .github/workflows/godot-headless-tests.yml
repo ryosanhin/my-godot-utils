@@ -56,3 +56,6 @@ jobs:
 
       - name: Run FloatingText test
         run: godot --headless --path . --script tests/floating_text/floating_text_test.gd
+
+      - name: Run SignalWaitGroup test
+        run: godot --headless --path . --script tests/signal_wait_group/signal_wait_group_test.gd
