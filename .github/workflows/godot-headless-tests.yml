@@ -59,3 +59,7 @@ jobs:
 
       - name: Run SignalWaitGroup test
         run: godot --headless --path . --script tests/signal_wait_group/signal_wait_group_test.gd
+
+
+      - name: Run SpriteAssembler test
+        run: godot --headless --path . --script tests/sprite_assembler/scene_generator_test.gd
