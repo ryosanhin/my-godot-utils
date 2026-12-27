@@ -5,28 +5,143 @@ extends RefCounted
 ## 4バイト整数の最大値
 const MAX_PIXEL_VALUE := 2_147_483_647
 
-var _error_message := ""
+## 未記録状態と、最初に検出したエラーの種類を表す。
+enum ErrorCode {
+	OK,
+	# 入出力パス
+	INVALID_DIRECTORY,
+	OUTPUT_ALREADY_EXISTS,
+	# JSONと構造
+	JSON_OPEN_FAILED,
+	JSON_READ_FAILED,
+	JSON_PARSE_FAILED,
+	INVALID_STRUCTURE,
+	EMPTY_PARTS,
+	INVALID_PART_STRUCTURE,
+	# パーツ情報
+	INVALID_INTEGER,
+	INVALID_NODE_NAME,
+	DUPLICATE_NODE_NAME,
+	INVALID_FILENAME,
+	OUT_OF_BOUNDS,
+	# テクスチャ
+	TEXTURE_NOT_FOUND,
+	TEXTURE_LOAD_FAILED,
+	TEXTURE_SIZE_MISMATCH,
+	# シーン生成
+	PACK_FAILED,
+	SAVE_FAILED,
+}
 
 
-## 直近の生成で発生した日本語のエラーメッセージを返す。
-func get_error_message() -> String:
-	return _error_message
+## 正常状態またはエラーの種類・対象・表示用引数を保持する。
+class ErrorInfo extends RefCounted:
+	var _code: ErrorCode
+	var _context: String
+	var _args: Array
+
+
+	## 状態を保存する。引数配列はコピーし、呼び出し元の変更から保護する。[br]
+	## [param code]: 正常状態またはエラーの種類。[br]
+	## [param context]: 対象ファイルのパスやパーツ名を含む文字列。[br]
+	## [param args]: format_error()で使用する表示用引数。不要な場合は空配列。
+	func _init(code: ErrorCode, context: String, args: Array) -> void:
+		_code = code
+		_context = "" if code == ErrorCode.OK else context
+		_args = [] if code == ErrorCode.OK else args.duplicate()
+
+
+	## 正常状態またはエラーの種類を返す。
+	func get_code() -> ErrorCode:
+		return _code
+
+
+	## エラーの対象を返す。正常状態では空文字列を返す。
+	func get_context() -> String:
+		return _context
+
+
+	## 対象を含む日本語メッセージを生成する。正常状態では空文字列を返す。
+	func get_message() -> String:
+		if _code == ErrorCode.OK:
+			return ""
+		return "%s: %s" % [_context, format_error(_code, _args)]
+
+
+	## エラーコードと引数から、対象の接頭辞を含まない日本語メッセージを生成する。[br]
+	## [param code]: フォーマットするエラーの種類。[br]
+	## [param args]: JSON_OPEN/READ・PACK・SAVEは[Godotエラーコード]、JSON_PARSEは[行番号, 原因]。[br]
+	## INVALID_INTEGERは[フィールド名, 最小値]、ノード名エラーは[変換後の名前]。[br]
+	## テクスチャのエラーは[画像パス]、その他は空配列。
+	static func format_error(code: ErrorCode, args: Array) -> String:
+		match code:
+			ErrorCode.OK:
+				return ""
+			ErrorCode.INVALID_DIRECTORY:
+				return "名前のあるres://以下のディレクトリにJSONを配置してください。"
+			ErrorCode.OUTPUT_ALREADY_EXISTS:
+				return "同名の出力先が存在するため上書きしません。"
+			ErrorCode.JSON_OPEN_FAILED:
+				return "JSONを読み込めません（%s）。" % error_string(args[0])
+			ErrorCode.JSON_READ_FAILED:
+				return "JSONの読み取りに失敗しました（%s）。" % error_string(args[0])
+			ErrorCode.JSON_PARSE_FAILED:
+				return "JSON構文エラー（行%d）: %s" % args
+			ErrorCode.INVALID_STRUCTURE:
+				return "ルートはcanvasとpartsの辞書を持つオブジェクトにしてください。"
+			ErrorCode.EMPTY_PARTS:
+				return "partsが空です。"
+			ErrorCode.INVALID_PART_STRUCTURE:
+				return "パーツ情報は辞書にしてください。"
+			ErrorCode.INVALID_INTEGER:
+				return "%sは%d以上の整数にしてください。" % args
+			ErrorCode.INVALID_NODE_NAME:
+				return "変換後のノード名「%s」が無効です。" % args
+			ErrorCode.DUPLICATE_NODE_NAME:
+				return "変換後のノード名「%s」が重複しています。" % args
+			ErrorCode.INVALID_FILENAME:
+				return "fileにはディレクトリ指定を含まないPNGファイル名を指定してください。"
+			ErrorCode.OUT_OF_BOUNDS:
+				return "切り出し範囲が元キャンバスからはみ出しています。"
+			ErrorCode.TEXTURE_NOT_FOUND:
+				return "画像が存在しません: %s" % args
+			ErrorCode.TEXTURE_LOAD_FAILED:
+				return "Texture2Dとして画像を読み込めません: %s" % args
+			ErrorCode.TEXTURE_SIZE_MISMATCH:
+				return "画像サイズがJSONのwidth・heightと一致しません: %s" % args
+			ErrorCode.PACK_FAILED:
+				return "シーンのパックに失敗しました（%s）。" % error_string(args[0])
+			ErrorCode.SAVE_FAILED:
+				return "シーンの保存に失敗しました（%s）。" % error_string(args[0])
+			_:
+				return "不明なエラーです。"
+
+
+var _error_info := ErrorInfo.new(ErrorCode.OK, "", [])
+
+
+## 直近の生成のエラー情報を返す。未実行時と正常時もOKの有効な情報を返す。
+func get_error_info() -> ErrorInfo:
+	return _error_info
 
 
 ## JSONからシーンを保存し、成功時は保存先、失敗時は空文字列を返す。[br]
 ## [param json_path]: res://以下にある配置情報JSONのパス。
 func generate(json_path: String) -> String:
-	_error_message = ""
+	_error_info = ErrorInfo.new(ErrorCode.OK, "", [])
 	var directory := json_path.get_base_dir()
 	var directory_name := directory.get_file()
 	if not json_path.begins_with("res://") or directory == "res://" or directory_name.is_empty():
-		return _fail(json_path, "名前のあるres://以下のディレクトリにJSONを配置してください。")
+		_error_info = ErrorInfo.new(ErrorCode.INVALID_DIRECTORY, json_path, [])
+		return ""
 	var root_name := directory_name.to_pascal_case()
 	if not _is_valid_node_name(root_name):
-		return _fail(json_path, "ディレクトリ名から有効なルートノード名を生成できません。")
+		_error_info = ErrorInfo.new(ErrorCode.INVALID_NODE_NAME, json_path, [root_name])
+		return ""
 	var output_path := directory.path_join(directory_name + ".tscn")
 	if _path_exists(output_path):
-		return _fail(output_path, "同名の出力先が存在するため上書きしません。")
+		_error_info = ErrorInfo.new(ErrorCode.OUTPUT_ALREADY_EXISTS, output_path, [])
+		return ""
 
 	var json := _load_json(json_path)
 	if json == null:
@@ -46,17 +161,21 @@ func generate(json_path: String) -> String:
 func _load_json(json_path: String) -> JSON:
 	var file := FileAccess.open(json_path, FileAccess.READ)
 	if file == null:
-		_fail(json_path, "JSONを読み込めません（%s）。" % error_string(FileAccess.get_open_error()))
+		_error_info = ErrorInfo.new(ErrorCode.JSON_OPEN_FAILED, json_path, [FileAccess.get_open_error()])
 		return null
 	var source := file.get_as_text()
 	var read_error := file.get_error()
 	file.close()
 	if read_error != OK and read_error != ERR_FILE_EOF:
-		_fail(json_path, "JSONの読み取りに失敗しました（%s）。" % error_string(read_error))
+		_error_info = ErrorInfo.new(ErrorCode.JSON_READ_FAILED, json_path, [read_error])
 		return null
 	var json := JSON.new()
 	if json.parse(source) != OK:
-		_fail(json_path, "JSON構文エラー（行%d）: %s" % [json.get_error_line(), json.get_error_message()])
+		_error_info = ErrorInfo.new(
+				ErrorCode.JSON_PARSE_FAILED,
+				json_path,
+				[json.get_error_line(), json.get_error_message()],
+		)
 		return null
 	return json
 
@@ -68,14 +187,14 @@ func _load_json(json_path: String) -> JSON:
 func _collect_entries(data: Variant, json_path: String) -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
 	if not data is Dictionary or not data.get("canvas") is Dictionary or not data.get("parts") is Dictionary:
-		_fail(json_path, "ルートはcanvasとpartsの辞書を持つオブジェクトにしてください。")
+		_error_info = ErrorInfo.new(ErrorCode.INVALID_STRUCTURE, json_path, [])
 		return entries
 	var canvas: Dictionary = data.canvas
 	if not _validate_canvas(canvas, json_path):
 		return entries
 	var parts: Dictionary = data.parts
 	if parts.is_empty():
-		_fail(json_path, "partsが空です。")
+		_error_info = ErrorInfo.new(ErrorCode.EMPTY_PARTS, json_path, [])
 		return entries
 	var keys := parts.keys()
 	keys.sort_custom(_natural_less)
@@ -86,11 +205,14 @@ func _collect_entries(data: Variant, json_path: String) -> Array[Dictionary]:
 		var context := "%s / パーツ「%s」" % [json_path, key]
 		var part: Variant = parts[key]
 		if not part is Dictionary:
-			_fail(context, "パーツ情報は辞書にしてください。")
+			_error_info = ErrorInfo.new(ErrorCode.INVALID_PART_STRUCTURE, context, [])
 			return []
 		var node_name := prefix.sub(key, "").to_pascal_case()
-		if not _is_valid_node_name(node_name) or names.has(node_name):
-			_fail(context, "変換後のノード名「%s」が無効または重複しています。" % node_name)
+		if not _is_valid_node_name(node_name):
+			_error_info = ErrorInfo.new(ErrorCode.INVALID_NODE_NAME, context, [node_name])
+			return []
+		if names.has(node_name):
+			_error_info = ErrorInfo.new(ErrorCode.DUPLICATE_NODE_NAME, context, [node_name])
 			return []
 		names[node_name] = true
 		if not _validate_part(part, canvas, context):
@@ -111,7 +233,7 @@ func _collect_entries(data: Variant, json_path: String) -> Array[Dictionary]:
 ## [param json_path]: エラー表示に使用するJSONパス。
 func _validate_canvas(canvas: Dictionary, json_path: String) -> bool:
 	if not _is_integer(canvas.get("width"), 1) or not _is_integer(canvas.get("height"), 1):
-		_fail(json_path, "canvasのwidthとheightは正の整数にしてください。")
+		_error_info = ErrorInfo.new(ErrorCode.INVALID_INTEGER, json_path, ["canvas.width・canvas.height", 1])
 		return false
 	return true
 
@@ -124,14 +246,14 @@ func _validate_part(part: Dictionary, canvas: Dictionary, context: String) -> bo
 	for field in ["x", "y", "width", "height"]:
 		var minimum := 0 if field == "x" or field == "y" else 1
 		if not _is_integer(part.get(field), minimum):
-			_fail(context, "%sは%d以上の整数にしてください。" % [field, minimum])
+			_error_info = ErrorInfo.new(ErrorCode.INVALID_INTEGER, context, [field, minimum])
 			return false
 	if part.x > canvas.width - part.width or part.y > canvas.height - part.height:
-		_fail(context, "切り出し範囲が元キャンバスからはみ出しています。")
+		_error_info = ErrorInfo.new(ErrorCode.OUT_OF_BOUNDS, context, [])
 		return false
 	var filename: Variant = part.get("file")
 	if not filename is String or not _is_png_filename(filename):
-		_fail(context, "fileにはディレクトリ指定を含まないPNGファイル名を指定してください。")
+		_error_info = ErrorInfo.new(ErrorCode.INVALID_FILENAME, context, [])
 		return false
 	return true
 
@@ -143,14 +265,14 @@ func _validate_part(part: Dictionary, canvas: Dictionary, context: String) -> bo
 func _load_texture(part: Dictionary, json_path: String, context: String) -> Texture2D:
 	var texture_path := json_path.get_base_dir().path_join(part.file)
 	if not FileAccess.file_exists(texture_path):
-		_fail(context, "画像が存在しません: %s" % texture_path)
+		_error_info = ErrorInfo.new(ErrorCode.TEXTURE_NOT_FOUND, context, [texture_path])
 		return null
 	var texture := ResourceLoader.load(texture_path, "Texture2D", ResourceLoader.CACHE_MODE_IGNORE) as Texture2D
 	if texture == null:
-		_fail(context, "Texture2Dとして画像を読み込めません: %s" % texture_path)
+		_error_info = ErrorInfo.new(ErrorCode.TEXTURE_LOAD_FAILED, context, [texture_path])
 		return null
 	if texture.get_width() != part.width or texture.get_height() != part.height:
-		_fail(context, "画像サイズがJSONのwidth・heightと一致しません: %s" % texture_path)
+		_error_info = ErrorInfo.new(ErrorCode.TEXTURE_SIZE_MISMATCH, context, [texture_path])
 		return null
 	return texture
 
@@ -183,15 +305,15 @@ func _save_scene(scene_root: Node2D, json_path: String, output_path: String) -> 
 	var pack_error := packed.pack(scene_root)
 	scene_root.free()
 	if pack_error != OK:
-		_fail(json_path, "シーンのパックに失敗しました（%s）。" % error_string(pack_error))
+		_error_info = ErrorInfo.new(ErrorCode.PACK_FAILED, json_path, [pack_error])
 		return false
 	# 検証・パック中に出力先が作成された場合も上書きしない。
 	if _path_exists(output_path):
-		_fail(output_path, "同名の出力先が存在するため上書きしません。")
+		_error_info = ErrorInfo.new(ErrorCode.OUTPUT_ALREADY_EXISTS, output_path, [])
 		return false
 	var save_error := ResourceSaver.save(packed, output_path)
 	if save_error != OK:
-		_fail(output_path, "シーンの保存に失敗しました（%s）。" % error_string(save_error))
+		_error_info = ErrorInfo.new(ErrorCode.SAVE_FAILED, output_path, [save_error])
 		return false
 	return true
 
@@ -238,10 +360,3 @@ func _natural_less(left: String, right: String) -> bool:
 func _path_exists(path: String) -> bool:
 	return FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path)
 
-
-## 原因を記録し、失敗を示す空文字列を返す。表示は呼び出し側が担当する。[br]
-## [param context]: 対象ファイルまたはパーツ。[br]
-## [param reason]: 日本語の失敗理由。
-func _fail(context: String, reason: String) -> String:
-	_error_message = "%s: %s" % [context, reason]
-	return ""

@@ -52,7 +52,7 @@ func _test_success() -> void:
 	scene.free()
 	var before := FileAccess.get_file_as_bytes(OUTPUT)
 	_helper.assert_equal(_generator.generate(WORK + "/parts.json"), "", "既存シーンを拒否する")
-	_helper.assert_expected_error(_generator.get_error_message(), "上書き", "上書き禁止の原因を返す")
+	_helper.assert_expected_error(_generator.get_error_info().get_message(), "上書き", "上書き禁止の原因を返す")
 	_helper.assert_equal(FileAccess.get_file_as_bytes(OUTPUT), before, "既存ファイルの内容を保持する")
 	DirAccess.remove_absolute(OUTPUT)
 
@@ -135,9 +135,9 @@ func _expect_raw(source: String, expected: String) -> void:
 	_helper.change_test_name("入力検証: " + expected)
 	_write_json(source)
 	_helper.assert_equal(_generator.generate(WORK + "/parts.json"), "", "不正入力を拒否する")
-	_helper.assert_true(not _generator.get_error_message().is_empty(), "日本語の原因を返す")
+	_helper.assert_true(not _generator.get_error_info().get_message().is_empty(), "日本語の原因を返す")
 	if not expected.is_empty():
-		_helper.assert_expected_error(_generator.get_error_message(), expected, "対象と原因を特定できる")
+		_helper.assert_expected_error(_generator.get_error_info().get_message(), expected, "対象と原因を特定できる")
 	_helper.assert_false(FileAccess.file_exists(OUTPUT), "不完全なシーンを保存しない")
 
 
