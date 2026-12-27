@@ -207,10 +207,10 @@ func _is_integer(value: Variant, minimum: int) -> bool:
 	if not (value is int or value is float):
 		return false
 	return (
-		is_finite(float(value))
-		and value >= minimum
-		and value <= MAX_PIXEL_VALUE
-		and floor(value) == value
+			is_finite(float(value))
+			and value >= minimum
+			and value <= MAX_PIXEL_VALUE
+			and floor(value) == value
 	)
 
 
@@ -218,8 +218,8 @@ func _is_integer(value: Variant, minimum: int) -> bool:
 ## [param filename]: JSONのfile値。
 func _is_png_filename(filename: String) -> bool:
 	return (
-		filename.is_valid_filename()
-		and filename.get_extension().to_lower() == "png"
+			filename.is_valid_filename()
+			and filename.get_extension().to_lower() == "png"
 	)
 
 
