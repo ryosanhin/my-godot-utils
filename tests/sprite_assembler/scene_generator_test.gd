@@ -23,6 +23,8 @@ func _run() -> void:
 	_test_initial_error_info()
 	_test_success()
 	_test_invalid()
+	_test_canvas_errors()
+	_test_root_name_error()
 	_test_error_reset()
 	_test_format_branches()
 	_cleanup()
@@ -148,6 +150,46 @@ func _test_invalid() -> void:
 		_expect_raw(JSON.stringify(data), Generator.ErrorCode.INVALID_STRUCTURE)
 
 
+## キャンバスの不正・欠落フィールドを特定し、幅から検証することを確認する。
+func _test_canvas_errors() -> void:
+	var cases := [
+		[{"width": 0, "height": 9}, "width"],
+		[{"width": 8, "height": 0}, "height"],
+		[{"width": 0, "height": 0}, "width"],
+		[{"height": 9}, "width"],
+		[{"width": 8}, "height"],
+		[{}, "width"],
+	]
+	for test_case in cases:
+		var data := _valid_data()
+		data.canvas = test_case[0]
+		_expect_raw(JSON.stringify(data), Generator.ErrorCode.INVALID_INTEGER)
+		var info := _generator.get_error_info()
+		var message := info.get_message()
+		var field := "canvas." + str(test_case[1])
+		var other_field := "canvas.height" if test_case[1] == "width" else "canvas.width"
+		_helper.assert_equal(info.get_context(), WORK + "/parts.json", "キャンバスの対象はJSONパスである")
+		_helper.assert_true(message.contains(field), "最初の不正フィールドを表示する")
+		_helper.assert_false(message.contains(other_field), "他のフィールドをエラーとして表示しない")
+
+
+## Windowsでも使用できるディレクトリ名で、変換元と不正なルート名を特定する。
+func _test_root_name_error() -> void:
+	_helper.change_test_name("ルートノード名のエラー")
+	var directory := "res://tests/sprite_assembler/fixtures/invalid.root"
+	var json_path := directory.path_join("parts.json")
+	var output_path := directory.path_join("invalid.root.tscn")
+	_helper.assert_equal(_generator.generate(json_path), "", "不正なルート名を拒否する")
+	var info := _generator.get_error_info()
+	_helper.assert_equal(info.get_code(), Generator.ErrorCode.INVALID_NODE_NAME, "ルート名の不正を識別する")
+	_helper.assert_true(info.get_context().begins_with(json_path), "対象JSONパスを保持する")
+	var detail := info.get_context().trim_prefix(json_path)
+	_helper.assert_true(detail.contains("ルートノード"), "追加した対象情報でルートノードを特定する")
+	_helper.assert_true(detail.contains("ディレクトリ名「invalid.root」"), "パス以外の情報に変換元の名前を保持する")
+	_helper.assert_true(info.get_message().contains("Invalid.root"), "変換後のルート名を表示する")
+	_helper.assert_false(FileAccess.file_exists(output_path), "不正なルート名でシーンを保存しない")
+
+
 ## 未実行時にも有効な正常状態の情報を取得できることを確認する。
 func _test_initial_error_info() -> void:
 	_helper.change_test_name("初期状態")
@@ -202,8 +244,13 @@ func _test_format_branches() -> void:
 	args[1] = 99
 	var message := info.get_message()
 	_helper.assert_true(message.contains("requested_field"), "保持したフィールド名は元配列の変更を受けない")
-	_helper.assert_true(message.contains("3"), "保持した最小値は元配列の変更を受けない")
+	_helper.assert_true(message.contains("は3以上"), "保持した最小値は元配列の変更を受けない")
 	_helper.assert_false(message.contains("changed_field"), "変更後の引数を参照しない")
+	for integer_args in [["x", 0], ["width", 1]]:
+		var integer_message := Generator.ErrorInfo.format_error(Generator.ErrorCode.INVALID_INTEGER, integer_args)
+		_helper.assert_true(integer_message.contains(str(integer_args[0])), "整数値の対象フィールドを表示する")
+		_helper.assert_true(integer_message.contains("は%d以上" % integer_args[1]), "対象の最小値を上限と区別して表示する")
+		_helper.assert_true(integer_message.contains("%d以下" % Generator.MAX_PIXEL_VALUE), "許容される最大値を表示する")
 
 	var parse_info := Generator.ErrorInfo.new(
 			Generator.ErrorCode.JSON_PARSE_FAILED,

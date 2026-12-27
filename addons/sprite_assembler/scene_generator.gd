@@ -94,7 +94,11 @@ class ErrorInfo extends RefCounted:
 			ErrorCode.INVALID_PART_STRUCTURE:
 				return "パーツ情報は辞書にしてください。"
 			ErrorCode.INVALID_INTEGER:
-				return "%sは%d以上の整数にしてください。" % args
+				return "%sは%d以上%d以下の整数にしてください。" % [
+						args[0],
+						args[1],
+						MAX_PIXEL_VALUE,
+				]
 			ErrorCode.INVALID_NODE_NAME:
 				return "変換後のノード名「%s」が無効です。" % args
 			ErrorCode.DUPLICATE_NODE_NAME:
@@ -136,7 +140,11 @@ func generate(json_path: String) -> String:
 		return ""
 	var root_name := directory_name.to_pascal_case()
 	if not _is_valid_node_name(root_name):
-		_error_info = ErrorInfo.new(ErrorCode.INVALID_NODE_NAME, json_path, [root_name])
+		var context := "%s / ルートノード（ディレクトリ名「%s」）" % [
+				json_path,
+				directory_name,
+		]
+		_error_info = ErrorInfo.new(ErrorCode.INVALID_NODE_NAME, context, [root_name])
 		return ""
 	var output_path := directory.path_join(directory_name + ".tscn")
 	if _path_exists(output_path):
@@ -232,9 +240,10 @@ func _collect_entries(data: Variant, json_path: String) -> Array[Dictionary]:
 ## [param canvas]: 辞書であることを確認済みのキャンバス情報。[br]
 ## [param json_path]: エラー表示に使用するJSONパス。
 func _validate_canvas(canvas: Dictionary, json_path: String) -> bool:
-	if not _is_integer(canvas.get("width"), 1) or not _is_integer(canvas.get("height"), 1):
-		_error_info = ErrorInfo.new(ErrorCode.INVALID_INTEGER, json_path, ["canvas.width・canvas.height", 1])
-		return false
+	for field in ["width", "height"]:
+		if not _is_integer(canvas.get(field), 1):
+			_error_info = ErrorInfo.new(ErrorCode.INVALID_INTEGER, json_path, ["canvas." + field, 1])
+			return false
 	return true
 
 
