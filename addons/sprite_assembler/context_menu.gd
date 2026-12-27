@@ -21,7 +21,8 @@ func _generate(data: Dictionary) -> void:
 	var generator := SceneGenerator.new()
 	var output_path := generator.generate(json_path)
 	if output_path.is_empty():
-		push_error(generator.get_error_info().get_message())
+		var error_info := generator.get_error_info()
+		push_error(SceneGenerator.format_error(error_info))
 		return
 	EditorInterface.get_resource_filesystem().update_file(output_path)
 	print("スプライトシーンを生成しました: %s" % output_path)

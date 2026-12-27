@@ -44,7 +44,7 @@ class ErrorInfo extends RefCounted:
 	## 状態を保存する。引数配列はコピーし、呼び出し元の変更から保護する。[br]
 	## [param code]: 正常状態またはエラーの種類。[br]
 	## [param context]: 対象ファイルのパスやパーツ名を含む文字列。[br]
-	## [param args]: format_error()で使用する表示用引数。不要な場合は空配列。
+	## [param args]: SceneGenerator.format_error()で使用する表示用引数。不要な場合は空配列。
 	func _init(code: ErrorCode, context: String, args: Array) -> void:
 		_code = code
 		_context = "" if code == ErrorCode.OK else context
@@ -66,72 +66,21 @@ class ErrorInfo extends RefCounted:
 		return _args.duplicate()
 
 
-	## 対象を含む日本語メッセージを生成する。正常状態では空文字列を返す。
-	func get_message() -> String:
-		if _code == ErrorCode.OK:
-			return ""
-		return "%s: %s" % [_context, format_error(_code, _args)]
-
-
-	## エラーコードと引数から、対象の接頭辞を含まない日本語メッセージを生成する。[br]
-	## [param code]: フォーマットするエラーの種類。[br]
-	## [param args]: JSON_OPEN/READ・PACK・SAVEは[Godotエラーコード]、JSON_PARSEは[行番号, 原因]。[br]
-	## INVALID_INTEGERは[フィールド名, 最小値]、ノード名エラーは[変換後の名前]。[br]
-	## テクスチャのエラーは[画像パス]、その他は空配列。
-	static func format_error(code: ErrorCode, args: Array) -> String:
-		match code:
-			ErrorCode.OK:
-				return ""
-			ErrorCode.INVALID_DIRECTORY:
-				return "名前のあるres://以下のディレクトリにJSONを配置してください。"
-			ErrorCode.OUTPUT_ALREADY_EXISTS:
-				return "同名の出力先が存在するため上書きしません。"
-			ErrorCode.JSON_OPEN_FAILED:
-				return "JSONを読み込めません（%s）。" % error_string(args[0])
-			ErrorCode.JSON_READ_FAILED:
-				return "JSONの読み取りに失敗しました（%s）。" % error_string(args[0])
-			ErrorCode.JSON_PARSE_FAILED:
-				return "JSON構文エラー（行%d）: %s" % args
-			ErrorCode.INVALID_STRUCTURE:
-				return "ルートはcanvasとpartsの辞書を持つオブジェクトにしてください。"
-			ErrorCode.EMPTY_PARTS:
-				return "partsが空です。"
-			ErrorCode.INVALID_PART_STRUCTURE:
-				return "パーツ情報は辞書にしてください。"
-			ErrorCode.INVALID_INTEGER:
-				return "%sは%d以上%d以下の整数にしてください。" % [
-						args[0],
-						args[1],
-						MAX_PIXEL_VALUE,
-				]
-			ErrorCode.INVALID_NODE_NAME:
-				return "変換後のノード名「%s」が無効です。" % args
-			ErrorCode.DUPLICATE_NODE_NAME:
-				return "変換後のノード名「%s」が重複しています。" % args
-			ErrorCode.INVALID_FILENAME:
-				return "fileにはディレクトリ指定を含まないPNGファイル名を指定してください。"
-			ErrorCode.OUT_OF_BOUNDS:
-				return "切り出し範囲が元キャンバスからはみ出しています。"
-			ErrorCode.TEXTURE_NOT_FOUND:
-				return "画像が存在しません: %s" % args
-			ErrorCode.TEXTURE_LOAD_FAILED:
-				return "Texture2Dとして画像を読み込めません: %s" % args
-			ErrorCode.TEXTURE_SIZE_MISMATCH:
-				return "画像サイズがJSONのwidth・heightと一致しません: %s" % args
-			ErrorCode.PACK_FAILED:
-				return "シーンのパックに失敗しました（%s）。" % error_string(args[0])
-			ErrorCode.SAVE_FAILED:
-				return "シーンの保存に失敗しました（%s）。" % error_string(args[0])
-			_:
-				return "不明なエラーです。"
-
-
 var _error_info := ErrorInfo.new(ErrorCode.OK, "", [])
 
 
 ## 直近の生成のエラー情報を返す。未実行時と正常時もOKの有効な情報を返す。
 func get_error_info() -> ErrorInfo:
 	return _error_info
+
+
+## エラー情報から対象を含む日本語メッセージを生成する。[br]
+## 正常状態の場合は空文字列を返す。[br]
+## [param info]: メッセージを生成するエラー情報。
+static func format_error(info: ErrorInfo) -> String:
+	if info.get_code() == ErrorCode.OK:
+		return ""
+	return "%s: %s" % [info.get_context(), _format_error_body(info)]
 
 
 ## JSONからシーンを保存し、成功時は保存先、失敗時は空文字列を返す。[br]
@@ -166,6 +115,57 @@ func generate(json_path: String) -> String:
 	if not _save_scene(scene_root, json_path, output_path):
 		return ""
 	return output_path
+
+
+## エラー情報から対象の接頭辞を含まない日本語メッセージを生成する。[br]
+## [param info]: 異常状態のエラー情報。引数はJSON_OPEN/READ・PACK・SAVEでは[Godotエラーコード]、[br]
+## JSON_PARSEでは[行番号, 原因]、INVALID_INTEGERでは[フィールド名, 最小値]、[br]
+## ノード名エラーでは[変換後の名前]、テクスチャのエラーでは[画像パス]、その他は空配列。
+static func _format_error_body(info: ErrorInfo) -> String:
+	var args := info.get_args()
+	match info.get_code():
+		ErrorCode.INVALID_DIRECTORY:
+			return "名前のあるres://以下のディレクトリにJSONを配置してください。"
+		ErrorCode.OUTPUT_ALREADY_EXISTS:
+			return "同名の出力先が存在するため上書きしません。"
+		ErrorCode.JSON_OPEN_FAILED:
+			return "JSONを読み込めません（%s）。" % error_string(args[0])
+		ErrorCode.JSON_READ_FAILED:
+			return "JSONの読み取りに失敗しました（%s）。" % error_string(args[0])
+		ErrorCode.JSON_PARSE_FAILED:
+			return "JSON構文エラー（行%d）: %s" % args
+		ErrorCode.INVALID_STRUCTURE:
+			return "ルートはcanvasとpartsの辞書を持つオブジェクトにしてください。"
+		ErrorCode.EMPTY_PARTS:
+			return "partsが空です。"
+		ErrorCode.INVALID_PART_STRUCTURE:
+			return "パーツ情報は辞書にしてください。"
+		ErrorCode.INVALID_INTEGER:
+			return "%sは%d以上%d以下の整数にしてください。" % [
+					args[0],
+					args[1],
+					MAX_PIXEL_VALUE,
+			]
+		ErrorCode.INVALID_NODE_NAME:
+			return "変換後のノード名「%s」が無効です。" % args
+		ErrorCode.DUPLICATE_NODE_NAME:
+			return "変換後のノード名「%s」が重複しています。" % args
+		ErrorCode.INVALID_FILENAME:
+			return "fileにはディレクトリ指定を含まないPNGファイル名を指定してください。"
+		ErrorCode.OUT_OF_BOUNDS:
+			return "切り出し範囲が元キャンバスからはみ出しています。"
+		ErrorCode.TEXTURE_NOT_FOUND:
+			return "画像が存在しません: %s" % args
+		ErrorCode.TEXTURE_LOAD_FAILED:
+			return "Texture2Dとして画像を読み込めません: %s" % args
+		ErrorCode.TEXTURE_SIZE_MISMATCH:
+			return "画像サイズがJSONのwidth・heightと一致しません: %s" % args
+		ErrorCode.PACK_FAILED:
+			return "シーンのパックに失敗しました（%s）。" % error_string(args[0])
+		ErrorCode.SAVE_FAILED:
+			return "シーンの保存に失敗しました（%s）。" % error_string(args[0])
+		_:
+			return "不明なエラーです。"
 
 
 ## JSONを読み込んで構文解析し、成功時はJSONインスタンスを返す。[br]
