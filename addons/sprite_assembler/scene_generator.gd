@@ -2,6 +2,9 @@
 extends RefCounted
 ## トリミング済み画像の配置情報を検証し、独立したシーンとして保存する。
 
+## 4バイト整数の最大値
+const MAX_PIXEL_VALUE := 2_147_483_647
+
 var _error_message := ""
 
 
@@ -135,20 +138,21 @@ func _validate(data: Variant, json_path: String) -> Array[Dictionary]:
 func _is_integer(value: Variant, minimum: int) -> bool:
 	if not (value is int or value is float):
 		return false
-	return is_finite(float(value)) and value >= minimum and value <= 2147483647 and floor(value) == value
+	return (
+		is_finite(float(value))
+		and value >= minimum
+		and value <= MAX_PIXEL_VALUE
+		and floor(value) == value
+	)
 
 
 ## ディレクトリやドライブ、特殊なパス指定のないPNG名か確認する。[br]
 ## [param filename]: JSONのfile値。
 func _is_png_filename(filename: String) -> bool:
-	return (
-		not filename.is_empty()
-		and filename.get_extension().to_lower() == "png"
-		and filename.is_valid_filename()
-		and not filename.contains("/")
-		and not filename.contains("\\")
-		and not filename.contains(":")
-	)
+    return (
+        filename.is_valid_filename()
+        and filename.get_extension().to_lower() == "png"
+    )
 
 
 ## Godotが名前を補正せずに保持できることを確認する。[br]
