@@ -21,6 +21,7 @@ func _run() -> void:
 		await _helper.finish(self, "SpriteAssembler")
 		return
 	_test_initial_error_info()
+	_test_error_info_args()
 	_test_success()
 	_test_invalid()
 	_test_canvas_errors()
@@ -197,12 +198,34 @@ func _test_initial_error_info() -> void:
 	_assert_ok()
 
 
-## 正常状態のコード・対象・メッセージを確認する。
+## 正常状態のコード・対象・引数・メッセージを確認する。
 func _assert_ok() -> void:
 	var error_info := _generator.get_error_info()
 	_helper.assert_equal(error_info.get_code(), Generator.ErrorCode.OK, "エラーが発生していない")
 	_helper.assert_equal(error_info.get_context(), "", "正常時の対象は空である")
+	_helper.assert_array(error_info.get_args(), [], "正常時の引数は空である")
 	_helper.assert_equal(error_info.get_message(), "", "正常時のメッセージは空である")
+
+
+## 正常時の正規化と、入力・取得した配列の変更から引数が保護されることを確認する。
+func _test_error_info_args() -> void:
+	_helper.change_test_name("エラー引数の独立性")
+	var ok_info := Generator.ErrorInfo.new(Generator.ErrorCode.OK, "unused-context", ["unused-arg"])
+	_helper.assert_equal(ok_info.get_code(), Generator.ErrorCode.OK, "正常コードを保持する")
+	_helper.assert_equal(ok_info.get_context(), "", "正常時は渡された対象を空にする")
+	_helper.assert_array(ok_info.get_args(), [], "正常時は渡された引数を空にする")
+	var source: Array = ["width", 1]
+	var info := Generator.ErrorInfo.new(Generator.ErrorCode.INVALID_INTEGER, "example", source)
+	_helper.assert_array(info.get_args(), ["width", 1], "異常時の引数を取得できる")
+	source[0] = "changed"
+	source.clear()
+	_helper.assert_array(info.get_args(), ["width", 1], "元配列の変更で保持した引数は変わらない")
+	var args := info.get_args()
+	args[0] = "changed"
+	args[1] = 99
+	_helper.assert_array(info.get_args(), ["width", 1], "取得した配列の要素変更から引数を保護する")
+	args.clear()
+	_helper.assert_array(info.get_args(), ["width", 1], "取得した配列のクリアから引数を保護する")
 
 
 ## 失敗後に成功すると、以前のエラーが残らないことを確認する。

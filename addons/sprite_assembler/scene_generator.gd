@@ -61,6 +61,11 @@ class ErrorInfo extends RefCounted:
 		return _context
 
 
+	## エラーメッセージの整形に使用する引数の複製を返す。
+	func get_args() -> Array:
+		return _args.duplicate()
+
+
 	## 対象を含む日本語メッセージを生成する。正常状態では空文字列を返す。
 	func get_message() -> String:
 		if _code == ErrorCode.OK:
