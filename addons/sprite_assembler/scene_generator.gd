@@ -191,9 +191,6 @@ func _save_scene(scene_root: Node2D, json_path: String, output_path: String) -> 
 		return false
 	var save_error := ResourceSaver.save(packed, output_path)
 	if save_error != OK:
-		# 保存失敗時に残った不完全なファイルを除去する。
-		if FileAccess.file_exists(output_path):
-			DirAccess.remove_absolute(output_path)
 		_fail(output_path, "シーンの保存に失敗しました（%s）。" % error_string(save_error))
 		return false
 	return true
