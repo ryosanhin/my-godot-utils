@@ -110,9 +110,14 @@ func _test_invalid() -> void:
 	_expect_raw(JSON.stringify(duplicate), Generator.ErrorCode.DUPLICATE_NODE_NAME)
 	_helper.assert_true(_generator.get_error_info().get_context().contains("03_arm"), "原因のパーツ名を保持する")
 	_helper.assert_true(_generator.get_error_info().get_message().contains("Arm"), "変換後のノード名を表示する")
-	var invalid_name := _valid_data()
-	invalid_name.parts["03_"] = _part()
-	_expect_raw(JSON.stringify(invalid_name), Generator.ErrorCode.INVALID_NODE_NAME)
+	for key in ["03_", "03_.", "03_..", "03_a.b"]:
+		var invalid_name := _valid_data()
+		invalid_name.parts[key] = _part()
+		_expect_raw(JSON.stringify(invalid_name), Generator.ErrorCode.INVALID_NODE_NAME)
+	for field in ["x", "y", "width", "height"]:
+		var overflow := _valid_data()
+		overflow.parts["00_back_hair"][field] = 2147483648
+		_expect_raw(JSON.stringify(overflow), Generator.ErrorCode.INVALID_INTEGER)
 	var outside := _valid_data()
 	outside.parts["00_back_hair"].x = 8
 	_expect_raw(JSON.stringify(outside), Generator.ErrorCode.OUT_OF_BOUNDS)

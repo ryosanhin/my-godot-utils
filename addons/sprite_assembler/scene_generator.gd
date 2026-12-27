@@ -131,7 +131,7 @@ func generate(json_path: String) -> String:
 	_error_info = ErrorInfo.new(ErrorCode.OK, "", [])
 	var directory := json_path.get_base_dir()
 	var directory_name := directory.get_file()
-	if not json_path.begins_with("res://") or directory == "res://" or directory_name.is_empty():
+	if not json_path.begins_with("res://") or directory_name.is_empty():
 		_error_info = ErrorInfo.new(ErrorCode.INVALID_DIRECTORY, json_path, [])
 		return ""
 	var root_name := directory_name.to_pascal_case()
@@ -325,8 +325,7 @@ func _is_integer(value: Variant, minimum: int) -> bool:
 	if not (value is int or value is float):
 		return false
 	return (
-			is_finite(float(value))
-			and value >= minimum
+			value >= minimum
 			and value <= MAX_PIXEL_VALUE
 			and floor(value) == value
 	)
@@ -344,7 +343,7 @@ func _is_png_filename(filename: String) -> bool:
 ## Godotが名前を補正せずに保持できることを確認する。[br]
 ## [param value]: PascalCaseへ変換したノード名。
 func _is_valid_node_name(value: String) -> bool:
-	return not value.is_empty() and value != "." and value != ".." and value.validate_node_name() == value
+	return not value.is_empty() and value.validate_node_name() == value
 
 
 ## 自然順で比較し、同順位の場合は元文字列で順序を確定する。[br]
@@ -359,4 +358,3 @@ func _natural_less(left: String, right: String) -> bool:
 ## [param path]: 出力先のパス。
 func _path_exists(path: String) -> bool:
 	return FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path)
-
