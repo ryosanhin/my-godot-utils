@@ -28,11 +28,10 @@ func generate(json_path: String) -> String:
 	if _path_exists(output_path):
 		return _fail(output_path, "同名の出力先が存在するため上書きしません。")
 
-	var data: Variant = _load_json(json_path)
-	# JSONのnullは正常な解析結果なので、読み込み失敗とはエラー状態で区別する。
-	if not _error_message.is_empty():
+	var json := _load_json(json_path)
+	if json == null:
 		return ""
-	var entries := _collect_entries(data, json_path)
+	var entries := _collect_entries(json.data, json_path)
 	if entries.is_empty():
 		return ""
 	var scene_root := _build_scene(root_name, entries)
@@ -41,10 +40,10 @@ func generate(json_path: String) -> String:
 	return output_path
 
 
-## JSONを読み込んで構文解析する。失敗時はエラーを記録してnullを返す。[br]
-## JSONのnullも返り得るため、呼び出し側はエラー状態で失敗を判定する。[br]
+## JSONを読み込んで構文解析し、成功時はJSONインスタンスを返す。[br]
+## 読み込み・構文解析の失敗時はエラーを記録してnullを返す。[br]
 ## [param json_path]: 読み込むJSONファイルのパス。
-func _load_json(json_path: String) -> Variant:
+func _load_json(json_path: String) -> JSON:
 	var file := FileAccess.open(json_path, FileAccess.READ)
 	if file == null:
 		_fail(json_path, "JSONを読み込めません（%s）。" % error_string(FileAccess.get_open_error()))
@@ -59,7 +58,7 @@ func _load_json(json_path: String) -> Variant:
 	if json.parse(source) != OK:
 		_fail(json_path, "JSON構文エラー（行%d）: %s" % [json.get_error_line(), json.get_error_message()])
 		return null
-	return json.data
+	return json
 
 
 ## 配置情報を検証し、画像を読み込んで自然順の生成用データを収集する。[br]
