@@ -38,46 +38,75 @@ func _run() -> void:
 	await _helper.finish(self, "SpriteAssembler")
 
 
-## 原点・自然順・ノード名・再読み込み・上書き禁止を確認する。
+## 異なる4座標の復元・自然順・名前・画像参照・再読み込み・上書き禁止を確認する。
 func _test_success() -> void:
 	_helper.change_test_name("保存と再読み込み")
 	var data := _valid_data()
+	# JSONの記述順と自然順を変え、各パーツを異なる位置に配置する。
+	data.parts["10_body"].x = 0
+	data.parts["10_body"].y = 6
+	data.parts["left_hand"].x = 6
+	data.parts["left_hand"].y = 6
+	data.parts["2_arm"].x = 6
+	data.parts["2_arm"].y = 0
+	data.parts["00_back_hair"].x = 0
+	data.parts["00_back_hair"].y = 0
 	if not _write_json(JSON.stringify(data)):
 		return
-	var result := Generator.generate(WORK + "/parts.json")
+	var result := Generator.generate(JSON_PATH)
 	_assert_ok(result)
-	var packed := load(OUTPUT) as PackedScene
+	if result == null or not result.is_success():
+		return
+	var packed := ResourceLoader.load(OUTPUT, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 	_helper.assert_true(packed != null, "保存したシーンを再読み込みできる")
 	if packed == null:
 		return
-	var scene := packed.instantiate() as Node2D
+	var scene := packed.instantiate()
+	_helper.assert_true(scene is Node2D, "ルートはNode2Dである")
+	if not scene is Node2D:
+		if is_instance_valid(scene):
+			scene.free()
+		return
 	_helper.assert_equal(str(scene.name), "BlueKnight", "ルート名をPascalCaseにする")
-	var names: Array[String] = []
-	for sprite: Sprite2D in scene.get_children():
-		names.append(str(sprite.name))
-		_helper.assert_equal(sprite.position, Vector2(4, 5), "元キャンバス座標を復元する")
+	# 入力の並びや座標計算から期待値を組み立てず、表示順で明示する。
+	var expected := [
+		["BackHair", Vector2(0, 0)],
+		["Arm", Vector2(6, 0)],
+		["Body", Vector2(0, 6)],
+		["LeftHand", Vector2(6, 6)],
+	]
+	_helper.assert_equal(scene.get_child_count(), expected.size(), "4パーツを保存する")
+	for index in mini(scene.get_child_count(), expected.size()):
+		_helper.change_test_name("保存と再読み込み: %d / %s" % [index, expected[index][0]])
+		var sprite := scene.get_child(index) as Sprite2D
+		_helper.assert_true(sprite != null, "子ノードはSprite2Dである")
+		if sprite == null:
+			continue
+		_helper.assert_equal(str(sprite.name), expected[index][0], "ノード名を変換し自然順に並べる")
+		_helper.assert_equal(sprite.position, expected[index][1], "対応するパーツの元キャンバス座標を復元する")
 		_helper.assert_false(sprite.centered, "centeredを無効化する")
 		_helper.assert_equal(sprite.scale, Vector2.ONE, "scaleは初期値を保つ")
 		_helper.assert_equal(sprite.rotation, 0.0, "rotationは初期値を保つ")
 		_helper.assert_equal(sprite.z_index, 0, "z_indexは初期値を保つ")
 		_helper.assert_same(sprite.owner, scene, "子ノードをルートが所有する")
-		_helper.assert_equal(sprite.texture.get_size(), Vector2(2, 3), "外部PNGを維持する")
-	_helper.assert_array(names, ["BackHair", "Arm", "Body", "LeftHand"], "記述順によらず自然順になる")
+		_helper.assert_true(sprite.texture != null, "パーツがテクスチャを保持する")
+		if sprite.texture != null:
+			_helper.assert_equal(sprite.texture.resource_path, WORK + "/pixel.png", "パーツの外部PNG参照を保持する")
+			_helper.assert_equal(sprite.texture.get_size(), Vector2(2, 3), "テクスチャの寸法を保持する")
 	scene.free()
+	_helper.change_test_name("既存ファイルの上書き禁止")
 	var before := FileAccess.get_file_as_bytes(OUTPUT)
-	var failure := Generator.generate(WORK + "/parts.json")
+	_helper.assert_false(before.is_empty(), "上書き禁止検証のために既存ファイルを読み込める")
+	if before.is_empty():
+		return
+	var failure := Generator.generate(JSON_PATH)
+	# 出力が存在するケースなので「出力なし」の共通アサーションは使わない。
 	_helper.assert_true(failure is Generator.GenerateResult, "上書き禁止でも有効な結果を返す")
-	if failure == null:
-		return
-	_helper.assert_equal(
-			failure.get_code(),
-			Generator.ErrorCode.OUTPUT_ALREADY_EXISTS,
-			"上書き禁止のコードを返す",
-	)
-	_helper.assert_true(Generator.format_error(failure).contains(OUTPUT), "上書き禁止の対象を表示する")
+	if failure != null:
+		_helper.assert_equal(failure.get_code(), Generator.ErrorCode.OUTPUT_ALREADY_EXISTS, "上書き禁止のコードを返す")
+		_helper.assert_equal(failure.get_context(), OUTPUT, "上書き禁止の出力先を保持する")
+		_helper.assert_array(failure.get_args(), [], "上書き禁止の引数は空である")
 	_helper.assert_equal(FileAccess.get_file_as_bytes(OUTPUT), before, "既存ファイルの内容を保持する")
-	if not _remove_file(OUTPUT):
-		return
 
 
 ## 不正なJSON構文のコード・対象・解析情報と、失敗結果の契約を確認する。
@@ -273,15 +302,11 @@ func _test_input_paths() -> void:
 func _test_result_factories() -> void:
 	_helper.change_test_name("生成結果のファクトリ")
 	var success := Generator.GenerateResult.success(OUTPUT)
-	_helper.assert_true(success is Generator.GenerateResult, "有効な成功結果を返す")
-	_helper.assert_true(success.is_success(), "OKを成功と判定する")
-	_helper.assert_equal(success.get_code(), Generator.ErrorCode.OK, "成功コードを返す")
-	_helper.assert_equal(success.get_output_path(), OUTPUT, "成功時は保存先を保持する")
-	_helper.assert_equal(success.get_context(), "", "成功時の対象は空である")
-	_helper.assert_array(success.get_args(), [], "成功時の引数は空である")
-	_helper.assert_equal(Generator.format_error(success), "", "成功時のメッセージは空である")
+	_assert_ok(success)
 	var failure := Generator.GenerateResult.failure(Generator.ErrorCode.INVALID_INTEGER, "example", ["width", 1])
 	_helper.assert_true(failure is Generator.GenerateResult, "有効な失敗結果を返す")
+	if failure == null:
+		return
 	_helper.assert_false(failure.is_success(), "エラーコードを失敗と判定する")
 	_helper.assert_equal(failure.get_code(), Generator.ErrorCode.INVALID_INTEGER, "失敗コードを返す")
 	_helper.assert_equal(failure.get_output_path(), "", "失敗時の保存先は空である")
@@ -344,6 +369,9 @@ func _test_result_independence() -> void:
 		return
 	var success := Generator.generate(WORK + "/parts.json")
 	_assert_ok(success)
+	if success == null or not success.is_success():
+		return
+	_helper.assert_not_equal(success, previous, "成功と失敗で別の結果を返す")
 	_helper.assert_equal(previous.get_code(), Generator.ErrorCode.INVALID_INTEGER, "成功後も以前の失敗コードを保持する")
 	_helper.assert_equal(previous.get_context(), WORK + "/parts.json", "成功後も以前の対象を保持する")
 	_helper.assert_array(previous.get_args(), ["canvas.width", 1], "成功後も以前の引数を保持する")
@@ -356,6 +384,7 @@ func _test_result_independence() -> void:
 	var next := _expect_invalid(data, Generator.ErrorCode.INVALID_INTEGER)
 	if next == null:
 		return
+	_helper.assert_not_equal(next, previous, "連続した失敗でも別の結果を返す")
 	_helper.assert_equal(next.get_context(), WORK + "/parts.json / パーツ「00_back_hair」", "次の失敗対象を保持する")
 	_helper.assert_array(next.get_args(), ["x", 0], "次の失敗の引数を保持する")
 	_assert_ok(success)
