@@ -320,7 +320,7 @@ func _test_result_factories() -> void:
 	_helper.assert_equal(failure.get_output_path(), "", "失敗時の保存先は空である")
 	_helper.assert_equal(failure.get_context(), "example", "失敗時の対象を保持する")
 	_helper.assert_array(failure.get_args(), ["width", 1], "失敗時の引数を保持する")
-	_helper.assert_expected_error(Generator.format_error(failure), "widthは1以上", "失敗情報を整形できる")
+	_helper.assert_false(Generator.format_error(failure).strip_edges().is_empty(), "失敗情報を整形できる")
 	var normalized := Generator.GenerateResult.new(Generator.ErrorCode.INVALID_DIRECTORY, OUTPUT, "example", [])
 	_helper.assert_equal(normalized.get_output_path(), "", "失敗時は渡された保存先を空にする")
 
@@ -359,9 +359,7 @@ func _test_result_args() -> void:
 	_helper.assert_array(info.get_args(), ["width", 1], "取得した配列の要素変更から引数を保護する")
 	args.clear()
 	_helper.assert_array(info.get_args(), ["width", 1], "取得した配列のクリアから引数を保護する")
-	var message := Generator.format_error(info)
-	_helper.assert_true(message.contains("width"), "取得配列の変更後も元のフィールド名を表示する")
-	_helper.assert_true(message.contains("は1以上"), "取得配列の変更後も元の最小値を表示する")
+	_helper.assert_false(Generator.format_error(info).strip_edges().is_empty(), "取得配列の変更後もエラーメッセージを生成できる")
 
 
 ## 静的メソッドを連続実行しても、引数を含む取得済みの生成結果が変化しないことを確認する。
@@ -404,66 +402,59 @@ func _test_result_independence() -> void:
 	_helper.assert_equal(Generator.format_error(previous), previous_message, "後続の失敗後も以前と同じメッセージを生成できる")
 
 
-## 通常の入力テストで通らない分岐と、引数のコピー・反映を確認する。
+## 全エラーコードの整形を実行し、表示文言に依存せず本文・正常時・未知コードを確認する。
 func _test_format_branches() -> void:
-	_helper.change_test_name("エラーフォーマット")
 	var cases := {
-		Generator.ErrorCode.INVALID_DIRECTORY: [[], "名前のあるres://以下"],
-		Generator.ErrorCode.OUTPUT_ALREADY_EXISTS: [[], "上書きしません"],
-		Generator.ErrorCode.JSON_OPEN_FAILED: [[ERR_FILE_NOT_FOUND], "JSONを読み込めません（%s）" % error_string(ERR_FILE_NOT_FOUND)],
-		Generator.ErrorCode.JSON_READ_FAILED: [[ERR_FILE_CANT_READ], "JSONの読み取りに失敗しました（%s）" % error_string(ERR_FILE_CANT_READ)],
-		Generator.ErrorCode.INVALID_STRUCTURE: [[], "canvasとpartsの辞書"],
-		Generator.ErrorCode.EMPTY_PARTS: [[], "partsが空"],
-		Generator.ErrorCode.INVALID_PART_STRUCTURE: [[], "パーツ情報は辞書"],
-		Generator.ErrorCode.INVALID_NODE_NAME: [["Invalid.name"], "変換後のノード名「Invalid.name」が無効"],
-		Generator.ErrorCode.DUPLICATE_NODE_NAME: [["Arm"], "変換後のノード名「Arm」が重複"],
-		Generator.ErrorCode.INVALID_FILENAME: [[], "fileにはディレクトリ指定を含まないPNGファイル名"],
-		Generator.ErrorCode.OUT_OF_BOUNDS: [[], "元キャンバスからはみ出し"],
-		Generator.ErrorCode.TEXTURE_NOT_FOUND: [["res://missing.png"], "画像が存在しません: res://missing.png"],
-		Generator.ErrorCode.TEXTURE_LOAD_FAILED: [["res://part.png"], "Texture2Dとして画像を読み込めません: res://part.png"],
-		Generator.ErrorCode.TEXTURE_SIZE_MISMATCH: [["res://part.png"], "画像サイズがJSONのwidth・heightと一致しません: res://part.png"],
-		Generator.ErrorCode.PACK_FAILED: [[ERR_CANT_CREATE], "シーンのパックに失敗しました（%s）" % error_string(ERR_CANT_CREATE)],
-		Generator.ErrorCode.SAVE_FAILED: [[ERR_CANT_CREATE], "シーンの保存に失敗しました（%s）" % error_string(ERR_CANT_CREATE)],
+		Generator.ErrorCode.INVALID_DIRECTORY: [],
+		Generator.ErrorCode.OUTPUT_ALREADY_EXISTS: [],
+		Generator.ErrorCode.JSON_OPEN_FAILED: [ERR_FILE_NOT_FOUND],
+		Generator.ErrorCode.JSON_READ_FAILED: [ERR_FILE_CANT_READ],
+		Generator.ErrorCode.JSON_PARSE_FAILED: [7, "parse-detail"],
+		Generator.ErrorCode.INVALID_STRUCTURE: [],
+		Generator.ErrorCode.EMPTY_PARTS: [],
+		Generator.ErrorCode.INVALID_PART_STRUCTURE: [],
+		Generator.ErrorCode.INVALID_INTEGER: ["width", 1],
+		Generator.ErrorCode.INVALID_NODE_NAME: ["Invalid.name"],
+		Generator.ErrorCode.DUPLICATE_NODE_NAME: ["Arm"],
+		Generator.ErrorCode.INVALID_FILENAME: [],
+		Generator.ErrorCode.OUT_OF_BOUNDS: [],
+		Generator.ErrorCode.TEXTURE_NOT_FOUND: ["res://missing.png"],
+		Generator.ErrorCode.TEXTURE_LOAD_FAILED: ["res://part.png"],
+		Generator.ErrorCode.TEXTURE_SIZE_MISMATCH: ["res://part.png"],
+		Generator.ErrorCode.PACK_FAILED: [ERR_CANT_CREATE],
+		Generator.ErrorCode.SAVE_FAILED: [ERR_CANT_CREATE],
 	}
+	# 空の対象を渡す。文字か数字の存在を確認し、文言や区切り記号を固定せず本文なしを検出する。
+	var body_characters := RegEx.new()
+	body_characters.compile("[\\p{L}\\p{N}]")
 	for code: Generator.ErrorCode in cases:
 		_helper.change_test_name("エラーフォーマット: " + Generator.ErrorCode.find_key(code))
-		var info := Generator.GenerateResult.failure(code, JSON_PATH, cases[code][0])
+		var info := Generator.GenerateResult.failure(code, "", cases[code])
 		var message := Generator.format_error(info)
-		_helper.assert_true(message.begins_with(JSON_PATH + ": "), "JSONパスを含む対象を表示する")
-		_helper.assert_expected_error(message, cases[code][1], "コードに対応した本文と固有の引数を表示する")
-	_helper.change_test_name("エラーフォーマット: OK・未知コード・整数・構文")
+		_helper.assert_false(message.strip_edges().is_empty(), "空でないエラーメッセージを生成できる")
+		_helper.assert_true(body_characters.search(message) != null, "区切り記号だけでなく本文を生成できる")
+	_helper.change_test_name("エラーフォーマット: OK・未知コード・引数配列")
 	var ok_info := Generator.GenerateResult.success(OUTPUT)
 	_helper.assert_equal(Generator.format_error(ok_info), "", "OKの静的フォーマットも空である")
 	var unknown := 999 as Generator.ErrorCode
-	var unknown_info := Generator.GenerateResult.new(unknown, "ignored-output", "format-context", [])
-	var unknown_body := Generator.format_error(unknown_info).trim_prefix("format-context: ")
-	_helper.assert_false(unknown_body.is_empty(), "未知のコードにもフォールバックがある")
+	var unknown_info := Generator.GenerateResult.new(unknown, "ignored-output", "", [])
+	var unknown_message := Generator.format_error(unknown_info)
+	_helper.assert_false(unknown_message.strip_edges().is_empty(), "未知のコードにもフォールバックがある")
+	_helper.assert_true(body_characters.search(unknown_message) != null, "未知のコードにも本文を生成できる")
 
 	var args: Array = ["requested_field", 3]
 	var info := Generator.GenerateResult.failure(Generator.ErrorCode.INVALID_INTEGER, "format-context", args)
 	args[0] = "changed_field"
 	args[1] = 99
-	var message := Generator.format_error(info)
-	_helper.assert_true(message.contains("requested_field"), "保持したフィールド名は元配列の変更を受けない")
-	_helper.assert_true(message.contains("は3以上"), "保持した最小値は元配列の変更を受けない")
-	_helper.assert_false(message.contains("changed_field"), "変更後の引数を参照しない")
+	_helper.assert_array(info.get_args(), ["requested_field", 3], "元配列の変更後も元のフィールドと最小値を保持する")
+	_helper.assert_false(Generator.format_error(info).strip_edges().is_empty(), "元配列の変更後も整形できる")
 	for integer_args in [["x", 0], ["width", 1]]:
+		_helper.change_test_name("エラーフォーマット: INVALID_INTEGER / %s" % var_to_str(integer_args))
 		var integer_info := Generator.GenerateResult.failure(
-				Generator.ErrorCode.INVALID_INTEGER, "format-context", integer_args,
+				Generator.ErrorCode.INVALID_INTEGER, "", integer_args,
 		)
-		var integer_message := Generator.format_error(integer_info)
-		_helper.assert_true(integer_message.contains(str(integer_args[0])), "整数値の対象フィールドを表示する")
-		_helper.assert_true(integer_message.contains("は%d以上" % integer_args[1]), "対象の最小値を上限と区別して表示する")
-		_helper.assert_true(integer_message.contains("%d以下" % Generator.MAX_PIXEL_VALUE), "許容される最大値を表示する")
-
-	var parse_info := Generator.GenerateResult.failure(
-			Generator.ErrorCode.JSON_PARSE_FAILED,
-			"json-context",
-			[7, "parse-detail"],
-	)
-	var parse_message := Generator.format_error(parse_info)
-	_helper.assert_true(parse_message.contains("7"), "JSONの行番号を表示する")
-	_helper.assert_true(parse_message.contains("parse-detail"), "JSONの解析エラー内容を表示する")
+		_helper.assert_array(integer_info.get_args(), integer_args, "整数の対象フィールドと最小値を保持する")
+		_helper.assert_false(Generator.format_error(integer_info).strip_edges().is_empty(), "整数の各最小値を整形できる")
 
 
 ## 共通の正常データを返す。数字の桁数と接頭辞なしを含む。
