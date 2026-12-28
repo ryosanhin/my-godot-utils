@@ -64,7 +64,8 @@ func _test_success() -> void:
 	scene.free()
 	var before := FileAccess.get_file_as_bytes(OUTPUT)
 	var failure := Generator.generate(WORK + "/parts.json")
-	if not _assert_failure(failure):
+	_helper.assert_true(failure is Generator.GenerateResult, "上書き禁止でも有効な結果を返す")
+	if failure == null:
 		return
 	_helper.assert_equal(
 			failure.get_code(),
@@ -82,9 +83,9 @@ func _test_invalid() -> void:
 	_expect_raw("{", Generator.ErrorCode.JSON_PARSE_FAILED)
 	for data in [null, [], {}]:
 		_expect_raw(JSON.stringify(data), Generator.ErrorCode.INVALID_STRUCTURE)
-	_expect_raw(JSON.stringify({"canvas": {}, "parts": {}}), Generator.ErrorCode.INVALID_INTEGER)
-	_expect_raw(
-			JSON.stringify({"canvas": {"width": 8, "height": 9}, "parts": {}}),
+	_expect_invalid({"canvas": {}, "parts": {}}, Generator.ErrorCode.INVALID_INTEGER)
+	_expect_invalid(
+			{"canvas": {"width": 8, "height": 9}, "parts": {}},
 			Generator.ErrorCode.EMPTY_PARTS,
 	)
 	for field in ["file", "x", "y", "width", "height"]:
@@ -94,77 +95,71 @@ func _test_invalid() -> void:
 				Generator.ErrorCode.INVALID_FILENAME
 				if field == "file" else Generator.ErrorCode.INVALID_INTEGER
 		)
-		_expect_raw(JSON.stringify(data), expected_code)
+		_expect_invalid(data, expected_code)
 	for field in ["x", "y", "width", "height"]:
 		for value in [-1, 0.5, true, "2", null]:
 			var data := _valid_data()
 			data.parts["00_back_hair"][field] = value
-			_expect_raw(JSON.stringify(data), Generator.ErrorCode.INVALID_INTEGER)
+			_expect_invalid(data, Generator.ErrorCode.INVALID_INTEGER)
 	for field in ["width", "height"]:
 		for value in [0, -1, 1.2, true, "8", null, 2147483648]:
 			var data := _valid_data()
 			data.canvas[field] = value
-			_expect_raw(JSON.stringify(data), Generator.ErrorCode.INVALID_INTEGER)
+			_expect_invalid(data, Generator.ErrorCode.INVALID_INTEGER)
 	for filename in ["/tmp/a.png", "../pixel.png", "folder/pixel.png", "C:\\pixel.png", "res://pixel.png", "a.jpg", "", 3]:
 		var data := _valid_data()
 		data.parts["00_back_hair"].file = filename
-		_expect_raw(JSON.stringify(data), Generator.ErrorCode.INVALID_FILENAME)
+		_expect_invalid(data, Generator.ErrorCode.INVALID_FILENAME)
 	var missing := _valid_data()
 	missing.parts["00_back_hair"].file = "missing.png"
-	var missing_result := _expect_raw(JSON.stringify(missing), Generator.ErrorCode.TEXTURE_NOT_FOUND)
+	var missing_result := _expect_invalid(missing, Generator.ErrorCode.TEXTURE_NOT_FOUND)
 	if missing_result == null:
 		return
 	_helper.assert_true(
-			Generator.format_error(missing_result).contains(WORK + "/missing.png"),
-			"不存在の画像パスを表示する",
+			missing_result.get_args() == [WORK + "/missing.png"],
+			"不存在の画像パスを引数に保持する",
 	)
 	var duplicate := _valid_data()
 	duplicate.parts["03_arm"] = _part()
-	var duplicate_result := _expect_raw(JSON.stringify(duplicate), Generator.ErrorCode.DUPLICATE_NODE_NAME)
+	var duplicate_result := _expect_invalid(duplicate, Generator.ErrorCode.DUPLICATE_NODE_NAME)
 	if duplicate_result == null:
 		return
-	_helper.assert_true(duplicate_result.get_context().contains("03_arm"), "原因のパーツ名を保持する")
-	_helper.assert_true(Generator.format_error(duplicate_result).contains("Arm"), "変換後のノード名を表示する")
+	_helper.assert_true(duplicate_result.get_context() == JSON_PATH + " / パーツ「03_arm」", "原因のパーツ名を保持する")
+	_helper.assert_array(duplicate_result.get_args(), ["Arm"], "変換後のノード名を引数に保持する")
 	for key in ["03_", "03_.", "03_..", "03_a.b"]:
 		var invalid_name := _valid_data()
 		invalid_name.parts[key] = _part()
-		_expect_raw(JSON.stringify(invalid_name), Generator.ErrorCode.INVALID_NODE_NAME)
+		_expect_invalid(invalid_name, Generator.ErrorCode.INVALID_NODE_NAME)
 	for field in ["x", "y", "width", "height"]:
 		var overflow := _valid_data()
 		overflow.parts["00_back_hair"][field] = 2147483648
-		_expect_raw(JSON.stringify(overflow), Generator.ErrorCode.INVALID_INTEGER)
+		_expect_invalid(overflow, Generator.ErrorCode.INVALID_INTEGER)
 	var outside := _valid_data()
 	outside.parts["00_back_hair"].x = 8
-	_expect_raw(JSON.stringify(outside), Generator.ErrorCode.OUT_OF_BOUNDS)
+	_expect_invalid(outside, Generator.ErrorCode.OUT_OF_BOUNDS)
 	var mismatch := _valid_data()
 	mismatch.parts["00_back_hair"].width = 1
-	_expect_raw(JSON.stringify(mismatch), Generator.ErrorCode.TEXTURE_SIZE_MISMATCH)
+	_expect_invalid(mismatch, Generator.ErrorCode.TEXTURE_SIZE_MISMATCH)
 	var wrong_part := _valid_data()
 	wrong_part.parts["00_back_hair"] = []
-	_expect_raw(JSON.stringify(wrong_part), Generator.ErrorCode.INVALID_PART_STRUCTURE)
+	_expect_invalid(wrong_part, Generator.ErrorCode.INVALID_PART_STRUCTURE)
 	var directory_result := Generator.generate("res://parts.json")
-	if not _assert_failure(directory_result):
+	_assert_failure(directory_result, Generator.ErrorCode.INVALID_DIRECTORY, OUTPUT)
+	if directory_result == null:
 		return
-	_helper.assert_equal(
-			directory_result.get_code(),
-			Generator.ErrorCode.INVALID_DIRECTORY,
-			"配置先の不正を識別する",
-	)
-	_helper.assert_true(not Generator.format_error(directory_result).is_empty(), "配置先のエラーを表示できる")
+	_helper.assert_equal(directory_result.get_context(), "res://parts.json", "配置先の不正なパスを保持する")
+	_helper.assert_array(directory_result.get_args(), [], "配置先エラーの引数は空である")
 	var open_result := Generator.generate(WORK + "/missing.json")
-	if not _assert_failure(open_result):
+	_assert_failure(open_result, Generator.ErrorCode.JSON_OPEN_FAILED, OUTPUT)
+	if open_result == null:
 		return
-	_helper.assert_equal(
-			open_result.get_code(),
-			Generator.ErrorCode.JSON_OPEN_FAILED,
-			"JSON読み込みの失敗を識別する",
-	)
-	_helper.assert_true(not Generator.format_error(open_result).is_empty(), "組み込みエラーを含むメッセージを生成できる")
+	_helper.assert_equal(open_result.get_context(), WORK + "/missing.json", "読み込めないJSONパスを保持する")
+	_helper.assert_array(open_result.get_args(), [ERR_FILE_NOT_FOUND], "読み込み失敗の組み込みエラーを保持する")
 	# 不正な型のpartsとcanvasも個別に確認する。
 	for field in ["parts", "canvas"]:
 		var data := _valid_data()
 		data[field] = []
-		_expect_raw(JSON.stringify(data), Generator.ErrorCode.INVALID_STRUCTURE)
+		_expect_invalid(data, Generator.ErrorCode.INVALID_STRUCTURE)
 
 
 ## キャンバスの不正・欠落フィールドを特定し、幅から検証することを確認する。
@@ -180,15 +175,12 @@ func _test_canvas_errors() -> void:
 	for test_case in cases:
 		var data := _valid_data()
 		data.canvas = test_case[0]
-		var info := _expect_raw(JSON.stringify(data), Generator.ErrorCode.INVALID_INTEGER)
+		var info := _expect_invalid(data, Generator.ErrorCode.INVALID_INTEGER)
 		if info == null:
 			return
-		var message := Generator.format_error(info)
 		var field := "canvas." + str(test_case[1])
-		var other_field := "canvas.height" if test_case[1] == "width" else "canvas.width"
 		_helper.assert_equal(info.get_context(), WORK + "/parts.json", "キャンバスの対象はJSONパスである")
-		_helper.assert_true(message.contains(field), "最初の不正フィールドを表示する")
-		_helper.assert_false(message.contains(other_field), "他のフィールドをエラーとして表示しない")
+		_helper.assert_array(info.get_args(), [field, 1], "最初の不正フィールドと最小値を保持する")
 
 
 ## Windowsでも使用できるディレクトリ名で、変換元と不正なルート名を特定する。
@@ -198,15 +190,14 @@ func _test_root_name_error() -> void:
 	var json_path := directory.path_join("parts.json")
 	var output_path := directory.path_join("invalid.root.tscn")
 	var info := Generator.generate(json_path)
-	if not _assert_failure(info):
+	_assert_failure(info, Generator.ErrorCode.INVALID_NODE_NAME, output_path)
+	if info == null:
 		return
-	_helper.assert_equal(info.get_code(), Generator.ErrorCode.INVALID_NODE_NAME, "ルート名の不正を識別する")
 	_helper.assert_true(info.get_context().begins_with(json_path), "対象JSONパスを保持する")
 	var detail := info.get_context().trim_prefix(json_path)
 	_helper.assert_true(detail.contains("ルートノード"), "追加した対象情報でルートノードを特定する")
 	_helper.assert_true(detail.contains("ディレクトリ名「invalid.root」"), "パス以外の情報に変換元の名前を保持する")
-	_helper.assert_true(Generator.format_error(info).contains("Invalid.root"), "変換後のルート名を表示する")
-	_helper.assert_false(FileAccess.file_exists(output_path), "不正なルート名でシーンを保存しない")
+	_helper.assert_array(info.get_args(), ["Invalid.root"], "変換後のルート名を保持する")
 
 
 ## 成功・失敗のファクトリが生成結果の契約を満たすことを確認する。
@@ -276,7 +267,7 @@ func _test_result_independence() -> void:
 	_helper.change_test_name("生成結果の独立性")
 	var data := _valid_data()
 	data.canvas.width = 0
-	var previous := _expect_raw(JSON.stringify(data), Generator.ErrorCode.INVALID_INTEGER)
+	var previous := _expect_invalid(data, Generator.ErrorCode.INVALID_INTEGER)
 	if previous == null:
 		return
 	var previous_message := Generator.format_error(previous)
@@ -293,7 +284,7 @@ func _test_result_independence() -> void:
 		return
 	data = _valid_data()
 	data.parts["00_back_hair"].x = -1
-	var next := _expect_raw(JSON.stringify(data), Generator.ErrorCode.INVALID_INTEGER)
+	var next := _expect_invalid(data, Generator.ErrorCode.INVALID_INTEGER)
 	if next == null:
 		return
 	_helper.assert_equal(next.get_context(), WORK + "/parts.json / パーツ「00_back_hair」", "次の失敗対象を保持する")
@@ -311,19 +302,30 @@ func _test_result_independence() -> void:
 func _test_format_branches() -> void:
 	_helper.change_test_name("エラーフォーマット")
 	var cases := {
-		Generator.ErrorCode.JSON_READ_FAILED: [ERR_FILE_CANT_READ],
-		Generator.ErrorCode.TEXTURE_LOAD_FAILED: ["res://example/part.png"],
-		Generator.ErrorCode.PACK_FAILED: [ERR_CANT_CREATE],
-		Generator.ErrorCode.SAVE_FAILED: [ERR_CANT_CREATE],
+		Generator.ErrorCode.INVALID_DIRECTORY: [[], "名前のあるres://以下"],
+		Generator.ErrorCode.OUTPUT_ALREADY_EXISTS: [[], "上書きしません"],
+		Generator.ErrorCode.JSON_OPEN_FAILED: [[ERR_FILE_NOT_FOUND], "JSONを読み込めません（%s）" % error_string(ERR_FILE_NOT_FOUND)],
+		Generator.ErrorCode.JSON_READ_FAILED: [[ERR_FILE_CANT_READ], "JSONの読み取りに失敗しました（%s）" % error_string(ERR_FILE_CANT_READ)],
+		Generator.ErrorCode.INVALID_STRUCTURE: [[], "canvasとpartsの辞書"],
+		Generator.ErrorCode.EMPTY_PARTS: [[], "partsが空"],
+		Generator.ErrorCode.INVALID_PART_STRUCTURE: [[], "パーツ情報は辞書"],
+		Generator.ErrorCode.INVALID_NODE_NAME: [["Invalid.name"], "変換後のノード名「Invalid.name」が無効"],
+		Generator.ErrorCode.DUPLICATE_NODE_NAME: [["Arm"], "変換後のノード名「Arm」が重複"],
+		Generator.ErrorCode.INVALID_FILENAME: [[], "fileにはディレクトリ指定を含まないPNGファイル名"],
+		Generator.ErrorCode.OUT_OF_BOUNDS: [[], "元キャンバスからはみ出し"],
+		Generator.ErrorCode.TEXTURE_NOT_FOUND: [["res://missing.png"], "画像が存在しません: res://missing.png"],
+		Generator.ErrorCode.TEXTURE_LOAD_FAILED: [["res://part.png"], "Texture2Dとして画像を読み込めません: res://part.png"],
+		Generator.ErrorCode.TEXTURE_SIZE_MISMATCH: [["res://part.png"], "画像サイズがJSONのwidth・heightと一致しません: res://part.png"],
+		Generator.ErrorCode.PACK_FAILED: [[ERR_CANT_CREATE], "シーンのパックに失敗しました（%s）" % error_string(ERR_CANT_CREATE)],
+		Generator.ErrorCode.SAVE_FAILED: [[ERR_CANT_CREATE], "シーンの保存に失敗しました（%s）" % error_string(ERR_CANT_CREATE)],
 	}
 	for code: Generator.ErrorCode in cases:
-		var args: Array = cases[code]
-		var info := Generator.GenerateResult.failure(code, "format-context", args)
+		_helper.change_test_name("エラーフォーマット: " + Generator.ErrorCode.find_key(code))
+		var info := Generator.GenerateResult.failure(code, JSON_PATH, cases[code][0])
 		var message := Generator.format_error(info)
-		_helper.assert_true(not message.trim_prefix("format-context: ").is_empty(), "未通過のエラーもメッセージを生成できる")
-		_helper.assert_true(message.contains("format-context"), "対象を表示する")
-		var detail := str(args[0]) if code == Generator.ErrorCode.TEXTURE_LOAD_FAILED else error_string(args[0])
-		_helper.assert_true(message.contains(detail), "画像パスまたは組み込みエラーを表示する")
+		_helper.assert_true(message.begins_with(JSON_PATH + ": "), "JSONパスを含む対象を表示する")
+		_helper.assert_expected_error(message, cases[code][1], "コードに対応した本文と固有の引数を表示する")
+	_helper.change_test_name("エラーフォーマット: OK・未知コード・整数・構文")
 	var ok_info := Generator.GenerateResult.success(OUTPUT)
 	_helper.assert_equal(Generator.format_error(ok_info), "", "OKの静的フォーマットも空である")
 	var unknown := 999 as Generator.ErrorCode
@@ -387,34 +389,33 @@ func _write_json(source: String) -> bool:
 	return write_error == OK
 
 
-## 失敗結果が有効かを確認し、成否と保存先の契約を検証する。[br]
-## [param result]: 生成処理から取得した結果。
-func _assert_failure(result: Generator.GenerateResult) -> bool:
+## 有効な失敗結果・期待コード・出力なしを確認する。[br]
+## [param result]: 生成処理から取得した結果。[br]
+## [param expected_code]: 期待するエラーの種類。[br]
+## [param output_path]: 生成されていないことを確認するシーンのパス。
+func _assert_failure(result: Generator.GenerateResult, expected_code: Generator.ErrorCode, output_path: String) -> void:
 	_helper.assert_true(result is Generator.GenerateResult, "失敗時も有効な生成結果を返す")
-	if result == null:
-		return false
-	_helper.assert_false(result.is_success(), "不正入力を拒否する")
-	_helper.assert_equal(result.get_output_path(), "", "失敗時は保存先を返さない")
-	return true
+	if result != null:
+		_helper.assert_equal(result.get_code(), expected_code, "期待するエラーコードを返す")
+	_helper.assert_false(FileAccess.file_exists(output_path), "不完全なシーンを保存しない")
 
 
-## 不正入力の失敗・コード・対象・出力なしを検証し、取得した結果を返す。[br]
-## 結果がnullの場合は失敗を記録してnullを返す。[br]
+## 辞書をJSONへ変換し、不正入力の生成結果を返す。[br]
+## [param data]: 検証する入力データ。[br]
+## [param expected_code]: 期待するエラーの種類。
+func _expect_invalid(data: Dictionary, expected_code: Generator.ErrorCode) -> Generator.GenerateResult:
+	return _expect_raw(JSON.stringify(data), expected_code)
+
+
+## 不正なJSON入力の結果・コード・出力なしを検証する。準備失敗時はnullを返す。[br]
 ## [param source]: JSON文字列。[br]
 ## [param expected_code]: 期待するエラーの種類。
 func _expect_raw(source: String, expected_code: Generator.ErrorCode) -> Generator.GenerateResult:
-	_helper.change_test_name("入力検証: " + Generator.ErrorCode.find_key(expected_code))
+	_helper.change_test_name("入力検証: %s / %s" % [Generator.ErrorCode.find_key(expected_code), source])
 	if not _cleanup() or not _write_json(source):
 		return null
-	var result := Generator.generate(WORK + "/parts.json")
-	if not _assert_failure(result):
-		return null
-	_helper.assert_equal(result.get_code(), expected_code, "期待するエラーコードを返す")
-	var message := Generator.format_error(result)
-	_helper.assert_false(message.trim_prefix(result.get_context() + ": ").is_empty(), "エラー本文を生成できる")
-	_helper.assert_true(result.get_context().begins_with(WORK + "/parts.json"), "対象のJSONパスを保持する")
-	_helper.assert_true(message.contains(WORK + "/parts.json"), "対象のJSONパスを表示する")
-	_helper.assert_false(FileAccess.file_exists(OUTPUT), "不完全なシーンを保存しない")
+	var result := Generator.generate(JSON_PATH)
+	_assert_failure(result, expected_code, OUTPUT)
 	return result
 
 
