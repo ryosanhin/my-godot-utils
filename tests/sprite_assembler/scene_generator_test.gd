@@ -20,8 +20,8 @@ func _run() -> void:
 		_helper.assert_true(false, "テスト用ファイル名が未使用である")
 		await _helper.finish(self, "SpriteAssembler")
 		return
-	_test_initial_error_info()
-	_test_error_info_args()
+	_test_result_factories()
+	_test_result_args()
 	_test_success()
 	_test_invalid()
 	_test_canvas_errors()
@@ -191,11 +191,27 @@ func _test_root_name_error() -> void:
 	_helper.assert_false(FileAccess.file_exists(output_path), "不正なルート名でシーンを保存しない")
 
 
-## 未実行時にも有効な正常状態の情報を取得できることを確認する。
-func _test_initial_error_info() -> void:
-	_helper.change_test_name("初期状態")
-	_helper.assert_true(_generator.get_error_info() != null, "未実行時もErrorInfoが存在する")
-	_assert_ok()
+## 成功・失敗のファクトリが生成結果の契約を満たすことを確認する。
+func _test_result_factories() -> void:
+	_helper.change_test_name("生成結果のファクトリ")
+	var success := Generator.GenerateResult.success(OUTPUT)
+	_helper.assert_true(success is Generator.GenerateResult, "有効な成功結果を返す")
+	_helper.assert_true(success.is_success(), "OKを成功と判定する")
+	_helper.assert_equal(success.get_code(), Generator.ErrorCode.OK, "成功コードを返す")
+	_helper.assert_equal(success.get_output_path(), OUTPUT, "成功時は保存先を保持する")
+	_helper.assert_equal(success.get_context(), "", "成功時の対象は空である")
+	_helper.assert_array(success.get_args(), [], "成功時の引数は空である")
+	_helper.assert_equal(Generator.format_error(success), "", "成功時のメッセージは空である")
+	var failure := Generator.GenerateResult.failure(Generator.ErrorCode.INVALID_INTEGER, "example", ["width", 1])
+	_helper.assert_true(failure is Generator.GenerateResult, "有効な失敗結果を返す")
+	_helper.assert_false(failure.is_success(), "エラーコードを失敗と判定する")
+	_helper.assert_equal(failure.get_code(), Generator.ErrorCode.INVALID_INTEGER, "失敗コードを返す")
+	_helper.assert_equal(failure.get_output_path(), "", "失敗時の保存先は空である")
+	_helper.assert_equal(failure.get_context(), "example", "失敗時の対象を保持する")
+	_helper.assert_array(failure.get_args(), ["width", 1], "失敗時の引数を保持する")
+	_helper.assert_expected_error(Generator.format_error(failure), "widthは1以上", "失敗情報を整形できる")
+	var normalized := Generator.GenerateResult.new(Generator.ErrorCode.INVALID_DIRECTORY, OUTPUT, "example", [])
+	_helper.assert_equal(normalized.get_output_path(), "", "失敗時は渡された保存先を空にする")
 
 
 ## 正常状態のコード・対象・引数・メッセージを確認する。
@@ -208,14 +224,15 @@ func _assert_ok() -> void:
 
 
 ## 正常時の正規化と、入力・取得した配列の変更から引数が保護されることを確認する。
-func _test_error_info_args() -> void:
+func _test_result_args() -> void:
 	_helper.change_test_name("エラー引数の独立性")
-	var ok_info := Generator.ErrorInfo.new(Generator.ErrorCode.OK, "unused-context", ["unused-arg"])
+	var ok_info := Generator.GenerateResult.new(Generator.ErrorCode.OK, OUTPUT, "unused-context", ["unused-arg"])
+	_helper.assert_equal(ok_info.get_output_path(), OUTPUT, "正常時は渡された保存先を保持する")
 	_helper.assert_equal(ok_info.get_code(), Generator.ErrorCode.OK, "正常コードを保持する")
 	_helper.assert_equal(ok_info.get_context(), "", "正常時は渡された対象を空にする")
 	_helper.assert_array(ok_info.get_args(), [], "正常時は渡された引数を空にする")
 	var source: Array = ["width", 1]
-	var info := Generator.ErrorInfo.new(Generator.ErrorCode.INVALID_INTEGER, "example", source)
+	var info := Generator.GenerateResult.failure(Generator.ErrorCode.INVALID_INTEGER, "example", source)
 	_helper.assert_array(info.get_args(), ["width", 1], "異常時の引数を取得できる")
 	source[0] = "changed"
 	source.clear()
@@ -259,21 +276,21 @@ func _test_format_branches() -> void:
 	}
 	for code: Generator.ErrorCode in cases:
 		var args: Array = cases[code]
-		var info := Generator.ErrorInfo.new(code, "format-context", args)
+		var info := Generator.GenerateResult.failure(code, "format-context", args)
 		var message := Generator.format_error(info)
 		_helper.assert_true(not message.trim_prefix("format-context: ").is_empty(), "未通過のエラーもメッセージを生成できる")
 		_helper.assert_true(message.contains("format-context"), "対象を表示する")
 		var detail := str(args[0]) if code == Generator.ErrorCode.TEXTURE_LOAD_FAILED else error_string(args[0])
 		_helper.assert_true(message.contains(detail), "画像パスまたは組み込みエラーを表示する")
-	var ok_info := Generator.ErrorInfo.new(Generator.ErrorCode.OK, "", [])
+	var ok_info := Generator.GenerateResult.success(OUTPUT)
 	_helper.assert_equal(Generator.format_error(ok_info), "", "OKの静的フォーマットも空である")
 	var unknown := 999 as Generator.ErrorCode
-	var unknown_info := Generator.ErrorInfo.new(unknown, "format-context", [])
+	var unknown_info := Generator.GenerateResult.new(unknown, "ignored-output", "format-context", [])
 	var unknown_body := Generator.format_error(unknown_info).trim_prefix("format-context: ")
 	_helper.assert_false(unknown_body.is_empty(), "未知のコードにもフォールバックがある")
 
 	var args: Array = ["requested_field", 3]
-	var info := Generator.ErrorInfo.new(Generator.ErrorCode.INVALID_INTEGER, "format-context", args)
+	var info := Generator.GenerateResult.failure(Generator.ErrorCode.INVALID_INTEGER, "format-context", args)
 	args[0] = "changed_field"
 	args[1] = 99
 	var message := Generator.format_error(info)
@@ -281,7 +298,7 @@ func _test_format_branches() -> void:
 	_helper.assert_true(message.contains("は3以上"), "保持した最小値は元配列の変更を受けない")
 	_helper.assert_false(message.contains("changed_field"), "変更後の引数を参照しない")
 	for integer_args in [["x", 0], ["width", 1]]:
-		var integer_info := Generator.ErrorInfo.new(
+		var integer_info := Generator.GenerateResult.failure(
 				Generator.ErrorCode.INVALID_INTEGER, "format-context", integer_args,
 		)
 		var integer_message := Generator.format_error(integer_info)
@@ -289,7 +306,7 @@ func _test_format_branches() -> void:
 		_helper.assert_true(integer_message.contains("は%d以上" % integer_args[1]), "対象の最小値を上限と区別して表示する")
 		_helper.assert_true(integer_message.contains("%d以下" % Generator.MAX_PIXEL_VALUE), "許容される最大値を表示する")
 
-	var parse_info := Generator.ErrorInfo.new(
+	var parse_info := Generator.GenerateResult.failure(
 			Generator.ErrorCode.JSON_PARSE_FAILED,
 			"json-context",
 			[7, "parse-detail"],
