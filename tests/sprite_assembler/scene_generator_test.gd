@@ -4,6 +4,8 @@ const TestHelper := preload("res://test_helper/test_helper.gd")
 const Generator := preload("res://addons/sprite_assembler/scene_generator.gd")
 const WORK := "res://tests/sprite_assembler/fixtures/blue_knight"
 const OUTPUT := WORK + "/blue_knight.tscn"
+const JSON_PATH := WORK + "/parts.json"
+const TEMPORARY_PATHS := [JSON_PATH, OUTPUT, OUTPUT + ".uid"]
 
 var _helper := TestHelper.new(true)
 
@@ -15,19 +17,22 @@ func _initialize() -> void:
 
 ## 正常系と主要な異常系を検証し、一時データを削除する。
 func _run() -> void:
-	if FileAccess.file_exists(WORK + "/parts.json") or FileAccess.file_exists(OUTPUT):
-		_helper.assert_true(false, "テスト用ファイル名が未使用である")
-		await _helper.finish(self, "SpriteAssembler")
-		return
-	_test_result_factories()
-	_test_result_args()
-	_test_success()
-	_test_invalid()
-	_test_canvas_errors()
-	_test_root_name_error()
-	_test_result_independence()
-	_test_format_branches()
-	_cleanup()
+	# 既存ファイルは残し、この実行が専有できるパスだけを後処理する。
+	for path: String in TEMPORARY_PATHS:
+		if FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path):
+			_helper.assert_true(false, "テスト用パスが未使用である: " + path)
+			await _helper.finish(self, "SpriteAssembler")
+			return
+	var tests: Array[Callable] = [
+		_test_result_factories, _test_result_args, _test_success, _test_invalid,
+		_test_canvas_errors, _test_root_name_error, _test_result_independence,
+		_test_format_branches,
+	]
+	for test in tests:
+		test.call()
+		# テスト途中のreturnでも呼び出し元で後処理する。
+		if not _cleanup():
+			break
 	await _helper.finish(self, "SpriteAssembler")
 
 
@@ -35,7 +40,8 @@ func _run() -> void:
 func _test_success() -> void:
 	_helper.change_test_name("保存と再読み込み")
 	var data := _valid_data()
-	_write_json(JSON.stringify(data))
+	if not _write_json(JSON.stringify(data)):
+		return
 	var result := Generator.generate(WORK + "/parts.json")
 	_assert_ok(result)
 	var packed := load(OUTPUT) as PackedScene
@@ -67,7 +73,8 @@ func _test_success() -> void:
 	)
 	_helper.assert_true(Generator.format_error(failure).contains(OUTPUT), "上書き禁止の対象を表示する")
 	_helper.assert_equal(FileAccess.get_file_as_bytes(OUTPUT), before, "既存ファイルの内容を保持する")
-	DirAccess.remove_absolute(OUTPUT)
+	if not _remove_file(OUTPUT):
+		return
 
 
 ## 入力異常を検出し、不完全なシーンを保存しないことを確認する。
@@ -273,7 +280,8 @@ func _test_result_independence() -> void:
 	if previous == null:
 		return
 	var previous_message := Generator.format_error(previous)
-	_write_json(JSON.stringify(_valid_data()))
+	if not _write_json(JSON.stringify(_valid_data())):
+		return
 	var success := Generator.generate(WORK + "/parts.json")
 	_assert_ok(success)
 	_helper.assert_equal(previous.get_code(), Generator.ErrorCode.INVALID_INTEGER, "成功後も以前の失敗コードを保持する")
@@ -281,7 +289,8 @@ func _test_result_independence() -> void:
 	_helper.assert_array(previous.get_args(), ["canvas.width", 1], "成功後も以前の引数を保持する")
 	_helper.assert_equal(previous.get_output_path(), "", "失敗結果に後続の保存先が混入しない")
 	_helper.assert_equal(Generator.format_error(previous), previous_message, "成功後も同じ失敗メッセージを生成できる")
-	DirAccess.remove_absolute(OUTPUT)
+	if not _remove_file(OUTPUT):
+		return
 	data = _valid_data()
 	data.parts["00_back_hair"].x = -1
 	var next := _expect_raw(JSON.stringify(data), Generator.ErrorCode.INVALID_INTEGER)
@@ -362,12 +371,20 @@ func _part() -> Dictionary:
 	return {"file": "pixel.png", "x": 4.0, "y": 5.0, "width": 2.0, "height": 3.0}
 
 
-## JSONファイルを書き込む。[br]
+## JSONファイルを書き込み、準備に成功したかを返す。[br]
 ## [param source]: 書き込む文字列。
-func _write_json(source: String) -> void:
-	var file := FileAccess.open(WORK + "/parts.json", FileAccess.WRITE)
+func _write_json(source: String) -> bool:
+	var file := FileAccess.open(JSON_PATH, FileAccess.WRITE)
+	var open_error := FileAccess.get_open_error()
+	_helper.assert_equal(open_error, OK, "JSONを作成できる: " + JSON_PATH)
+	if file == null:
+		return false
 	file.store_string(source)
+	file.flush()
+	var write_error := file.get_error()
 	file.close()
+	_helper.assert_equal(write_error, OK, "JSONを書き込める: " + JSON_PATH)
+	return write_error == OK
 
 
 ## 失敗結果が有効かを確認し、成否と保存先の契約を検証する。[br]
@@ -387,7 +404,8 @@ func _assert_failure(result: Generator.GenerateResult) -> bool:
 ## [param expected_code]: 期待するエラーの種類。
 func _expect_raw(source: String, expected_code: Generator.ErrorCode) -> Generator.GenerateResult:
 	_helper.change_test_name("入力検証: " + Generator.ErrorCode.find_key(expected_code))
-	_write_json(source)
+	if not _cleanup() or not _write_json(source):
+		return null
 	var result := Generator.generate(WORK + "/parts.json")
 	if not _assert_failure(result):
 		return null
@@ -400,9 +418,20 @@ func _expect_raw(source: String, expected_code: Generator.ErrorCode) -> Generato
 	return result
 
 
-## テスト自身が作成したファイルとディレクトリを削除する。
-func _cleanup() -> void:
-	for filename in ["parts.json", "blue_knight.tscn", "blue_knight.tscn.uid"]:
-		var path := WORK.path_join(filename)
-		if FileAccess.file_exists(path):
-			DirAccess.remove_absolute(path)
+## 開始時に未使用と確認した一時ファイルを削除する。
+func _cleanup() -> bool:
+	var succeeded := true
+	for path: String in TEMPORARY_PATHS:
+		if not _remove_file(path):
+			succeeded = false
+	return succeeded
+
+
+## 一時ファイルがあれば削除し、失敗を記録する。[br]
+## [param path]: このテストが専有するファイルのパス。
+func _remove_file(path: String) -> bool:
+	if not FileAccess.file_exists(path):
+		return true
+	var error := DirAccess.remove_absolute(path)
+	_helper.assert_equal(error, OK, "一時ファイルを削除できる: " + path)
+	return error == OK
