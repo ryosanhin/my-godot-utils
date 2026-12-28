@@ -93,7 +93,7 @@ class GenerateResult extends RefCounted:
 		return _args.duplicate()
 
 
-## 内部メソッドで検出した失敗をgenerate()へ伝達する。
+## 内部メソッドで検出した失敗を_execute()へ伝達する。
 var _failure: GenerateResult
 
 
@@ -106,10 +106,16 @@ static func format_error(result: GenerateResult) -> String:
 	return "%s: %s" % [result.get_context(), _format_error_body(result)]
 
 
-## JSONからシーンを保存し、保存先または失敗情報を含む有効な生成結果を返す。[br]
+## JSONからスプライトシーンを生成し、生成結果を返す。[br]
+## 生成処理ごとに独立したインスタンスを使用する。[br]
 ## [param json_path]: res://以下にある配置情報JSONのパス。
-func generate(json_path: String) -> GenerateResult:
-	_failure = null
+static func generate(json_path: String) -> GenerateResult:
+	return new()._execute(json_path)
+
+
+## このインスタンスで一回分のシーン生成処理を実行する。[br]
+## [param json_path]: res://以下にある配置情報JSONのパス。
+func _execute(json_path: String) -> GenerateResult:
 	var directory := json_path.get_base_dir()
 	var directory_name := directory.get_file()
 	if not json_path.begins_with("res://") or directory_name.is_empty():

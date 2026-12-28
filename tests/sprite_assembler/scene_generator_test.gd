@@ -6,7 +6,6 @@ const WORK := "res://tests/sprite_assembler/fixtures/blue_knight"
 const OUTPUT := WORK + "/blue_knight.tscn"
 
 var _helper := TestHelper.new(true)
-var _generator := Generator.new()
 
 
 ## 初期化後にテストを開始する。
@@ -37,7 +36,7 @@ func _test_success() -> void:
 	_helper.change_test_name("保存と再読み込み")
 	var data := _valid_data()
 	_write_json(JSON.stringify(data))
-	var result := _generator.generate(WORK + "/parts.json")
+	var result := Generator.generate(WORK + "/parts.json")
 	_assert_ok(result)
 	var packed := load(OUTPUT) as PackedScene
 	_helper.assert_true(packed != null, "保存したシーンを再読み込みできる")
@@ -58,7 +57,7 @@ func _test_success() -> void:
 	_helper.assert_array(names, ["BackHair", "Arm", "Body", "LeftHand"], "記述順によらず自然順になる")
 	scene.free()
 	var before := FileAccess.get_file_as_bytes(OUTPUT)
-	var failure := _generator.generate(WORK + "/parts.json")
+	var failure := Generator.generate(WORK + "/parts.json")
 	if not _assert_failure(failure):
 		return
 	_helper.assert_equal(
@@ -136,7 +135,7 @@ func _test_invalid() -> void:
 	var wrong_part := _valid_data()
 	wrong_part.parts["00_back_hair"] = []
 	_expect_raw(JSON.stringify(wrong_part), Generator.ErrorCode.INVALID_PART_STRUCTURE)
-	var directory_result := _generator.generate("res://parts.json")
+	var directory_result := Generator.generate("res://parts.json")
 	if not _assert_failure(directory_result):
 		return
 	_helper.assert_equal(
@@ -145,7 +144,7 @@ func _test_invalid() -> void:
 			"配置先の不正を識別する",
 	)
 	_helper.assert_true(not Generator.format_error(directory_result).is_empty(), "配置先のエラーを表示できる")
-	var open_result := _generator.generate(WORK + "/missing.json")
+	var open_result := Generator.generate(WORK + "/missing.json")
 	if not _assert_failure(open_result):
 		return
 	_helper.assert_equal(
@@ -191,7 +190,7 @@ func _test_root_name_error() -> void:
 	var directory := "res://tests/sprite_assembler/fixtures/invalid.root"
 	var json_path := directory.path_join("parts.json")
 	var output_path := directory.path_join("invalid.root.tscn")
-	var info := _generator.generate(json_path)
+	var info := Generator.generate(json_path)
 	if not _assert_failure(info):
 		return
 	_helper.assert_equal(info.get_code(), Generator.ErrorCode.INVALID_NODE_NAME, "ルート名の不正を識別する")
@@ -265,7 +264,7 @@ func _test_result_args() -> void:
 	_helper.assert_true(message.contains("は1以上"), "取得配列の変更後も元の最小値を表示する")
 
 
-## 同じ生成器を再利用しても、引数を含む取得済みの生成結果が変化しないことを確認する。
+## 静的メソッドを連続実行しても、引数を含む取得済みの生成結果が変化しないことを確認する。
 func _test_result_independence() -> void:
 	_helper.change_test_name("生成結果の独立性")
 	var data := _valid_data()
@@ -275,7 +274,7 @@ func _test_result_independence() -> void:
 		return
 	var previous_message := Generator.format_error(previous)
 	_write_json(JSON.stringify(_valid_data()))
-	var success := _generator.generate(WORK + "/parts.json")
+	var success := Generator.generate(WORK + "/parts.json")
 	_assert_ok(success)
 	_helper.assert_equal(previous.get_code(), Generator.ErrorCode.INVALID_INTEGER, "成功後も以前の失敗コードを保持する")
 	_helper.assert_equal(previous.get_context(), WORK + "/parts.json", "成功後も以前の対象を保持する")
@@ -389,7 +388,7 @@ func _assert_failure(result: Generator.GenerateResult) -> bool:
 func _expect_raw(source: String, expected_code: Generator.ErrorCode) -> Generator.GenerateResult:
 	_helper.change_test_name("入力検証: " + Generator.ErrorCode.find_key(expected_code))
 	_write_json(source)
-	var result := _generator.generate(WORK + "/parts.json")
+	var result := Generator.generate(WORK + "/parts.json")
 	if not _assert_failure(result):
 		return null
 	_helper.assert_equal(result.get_code(), expected_code, "期待するエラーコードを返す")

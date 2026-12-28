@@ -18,8 +18,7 @@ func _generate(data: Dictionary) -> void:
 	var json_path := _get_json_path(data)
 	if json_path.is_empty():
 		return
-	var generator := SceneGenerator.new()
-	var result := generator.generate(json_path)
+	var result := SceneGenerator.generate(json_path)
 	if not result.is_success():
 		push_error(SceneGenerator.format_error(result))
 		return
