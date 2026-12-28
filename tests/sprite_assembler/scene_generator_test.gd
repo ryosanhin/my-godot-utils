@@ -273,13 +273,19 @@ func _test_node_names() -> void:
 	if duplicate_result != null:
 		_helper.assert_equal(duplicate_result.get_context(), JSON_PATH + " / パーツ「03_arm」", "重複したパーツを保持する")
 		_helper.assert_array(duplicate_result.get_args(), ["Arm"], "変換後の重複名を保持する")
-	for key in ["03_", "03_.", "03_..", "03_a.b"]:
+	var cases := {
+		"03_": "",
+		"03_.": ".",
+		"03_..": "..",
+		"03_a.b": "A.b",
+	}
+	for key: String in cases:
 		var data := _valid_data()
 		data.parts[key] = _part()
 		var info := _expect_invalid(data, Generator.ErrorCode.INVALID_NODE_NAME, "パーツ名 = %s" % var_to_str(key))
 		if info != null:
 			_helper.assert_equal(info.get_context(), JSON_PATH + " / パーツ「%s」" % key, "不正な名前のパーツを保持する")
-		_helper.assert_array(info.get_args(), [{"03_": "", "03_.": ".", "03_..": "..", "03_a.b": "A.b"}[key]], "変換後の不正な名前を保持する")
+		_helper.assert_array(info.get_args(), [cases[key]], "変換後の不正な名前を保持する")
 	_helper.change_test_name("ルートノード名のエラー")
 	var directory := "res://tests/sprite_assembler/fixtures/invalid.root"
 	var json_path := directory.path_join("parts.json")
