@@ -22,7 +22,7 @@ func _generate(data: Dictionary) -> void:
 	if not result.is_success():
 		push_error(SceneGenerator.format_error(result))
 		return
-	var output_path := result.get_output_path()
+	var output_path := result.output_path
 	EditorInterface.get_resource_filesystem().update_file(output_path)
 	print("スプライトシーンを生成しました: %s" % output_path)
 

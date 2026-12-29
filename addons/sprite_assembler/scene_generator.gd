@@ -34,24 +34,34 @@ enum ErrorCode {
 }
 
 
-## シーン生成の成否・保存先・エラー対象・表示用引数を保持する。
+## シーン生成の成否・保存先・エラー対象・表示用引数を保持する。[br]
+## 生成後は配列の要素を含め、保持する値を変更しないこと。
 class GenerateResult extends RefCounted:
-	var _code: ErrorCode
-	var _output_path: String
-	var _context: String
-	var _args: Array
+	## 正常状態またはエラーの種類。
+	var code: ErrorCode
+	## 保存したシーンのパス。失敗時は空文字列。
+	var output_path: String
+	## エラーの対象。正常時は空文字列。
+	var context: String
+	## エラーメッセージの整形に使用する引数。正常時は空配列。
+	var args: Array
 
 
 	## 状態を保存する。引数配列はコピーし、呼び出し元の変更から保護する。[br]
-	## [param code]: 正常状態またはエラーの種類。[br]
-	## [param output_path]: 成功時に保存したシーンのパス。失敗時は空文字列にする。[br]
-	## [param context]: 対象ファイルのパスやパーツ名を含む文字列。[br]
-	## [param args]: SceneGenerator.format_error()で使用する表示用引数。不要な場合は空配列。
-	func _init(code: ErrorCode, output_path: String, context: String, args: Array) -> void:
-		_code = code
-		_output_path = output_path if code == ErrorCode.OK else ""
-		_context = "" if code == ErrorCode.OK else context
-		_args = [] if code == ErrorCode.OK else args.duplicate()
+	## [param init_code]: 正常状態またはエラーの種類。[br]
+	## [param init_output_path]: 成功時に保存したシーンのパス。失敗時は空文字列にする。[br]
+	## [param init_context]: 対象ファイルのパスやパーツ名を含む文字列。[br]
+	## [param init_args]: SceneGenerator.format_error()で使用する表示用引数。不要な場合は空配列。
+	func _init(
+		init_code: ErrorCode,
+		init_output_path: String,
+		init_context: String,
+		init_args: Array,
+	) -> void:
+		code = init_code
+		output_path = init_output_path if code == ErrorCode.OK else ""
+		context = "" if code == ErrorCode.OK else init_context
+		args = [] if code == ErrorCode.OK else init_args.duplicate()
 
 
 	## 保存済みのシーンの成功結果を作成する。[br]
@@ -70,27 +80,7 @@ class GenerateResult extends RefCounted:
 
 	## シーンの生成に成功したかを返す。
 	func is_success() -> bool:
-		return _code == ErrorCode.OK
-
-
-	## 保存したシーンのパスを返す。失敗時は空文字列を返す。
-	func get_output_path() -> String:
-		return _output_path
-
-
-	## 正常状態またはエラーの種類を返す。
-	func get_code() -> ErrorCode:
-		return _code
-
-
-	## エラーの対象を返す。正常状態では空文字列を返す。
-	func get_context() -> String:
-		return _context
-
-
-	## エラーメッセージの整形に使用する引数の複製を返す。
-	func get_args() -> Array:
-		return _args.duplicate()
+		return code == ErrorCode.OK
 
 
 ## 内部メソッドで検出した失敗を_execute()へ伝達する。
@@ -103,7 +93,7 @@ var _failure: GenerateResult
 static func format_error(result: GenerateResult) -> String:
 	if result.is_success():
 		return ""
-	return "%s: %s" % [result.get_context(), _format_error_body(result)]
+	return "%s: %s" % [result.context, _format_error_body(result)]
 
 
 ## JSONからスプライトシーンを生成し、生成結果を返す。[br]
@@ -148,8 +138,8 @@ func _execute(json_path: String) -> GenerateResult:
 ## JSON_PARSEでは[行番号, 原因]、INVALID_INTEGERでは[フィールド名, 最小値]、[br]
 ## ノード名エラーでは[変換後の名前]、テクスチャのエラーでは[画像パス]、その他は空配列。
 static func _format_error_body(result: GenerateResult) -> String:
-	var args := result.get_args()
-	match result.get_code():
+	var args := result.args
+	match result.code:
 		ErrorCode.INVALID_DIRECTORY:
 			return "名前のあるres://以下のディレクトリにJSONを配置してください。"
 		ErrorCode.OUTPUT_ALREADY_EXISTS:

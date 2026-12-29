@@ -103,9 +103,9 @@ func _test_success() -> void:
 	# 出力が存在するケースなので「出力なし」の共通アサーションは使わない。
 	_helper.assert_true(failure is Generator.GenerateResult, "上書き禁止でも有効な結果を返す")
 	if failure != null:
-		_helper.assert_equal(failure.get_code(), Generator.ErrorCode.OUTPUT_ALREADY_EXISTS, "上書き禁止のコードを返す")
-		_helper.assert_equal(failure.get_context(), OUTPUT, "上書き禁止の出力先を保持する")
-		_helper.assert_array(failure.get_args(), [], "上書き禁止の引数は空である")
+		_helper.assert_equal(failure.code, Generator.ErrorCode.OUTPUT_ALREADY_EXISTS, "上書き禁止のコードを返す")
+		_helper.assert_equal(failure.context, OUTPUT, "上書き禁止の出力先を保持する")
+		_helper.assert_array(failure.args, [], "上書き禁止の引数は空である")
 	_helper.assert_equal(FileAccess.get_file_as_bytes(OUTPUT), before, "既存ファイルの内容を保持する")
 
 
@@ -115,9 +115,9 @@ func _test_json_syntax() -> void:
 	if result == null:
 		return
 	_helper.assert_false(result.is_success(), "生成した失敗結果は成功と判定しない")
-	_helper.assert_equal(result.get_output_path(), "", "生成失敗時の保存先は空である")
-	_helper.assert_equal(result.get_context(), JSON_PATH, "構文エラーのJSONパスを保持する")
-	var args := result.get_args()
+	_helper.assert_equal(result.output_path, "", "生成失敗時の保存先は空である")
+	_helper.assert_equal(result.context, JSON_PATH, "構文エラーのJSONパスを保持する")
+	var args := result.args
 	_helper.assert_equal(args.size(), 2, "行番号と解析エラーの2引数を保持する")
 	if args.size() != 2:
 		return
@@ -149,8 +149,8 @@ func _test_structure() -> void:
 				"parts.00_back_hair = %s" % var_to_str(value),
 		)
 		if info != null:
-			_helper.assert_equal(info.get_context(), JSON_PATH + " / パーツ「00_back_hair」", "構造が不正なパーツを保持する")
-			_helper.assert_array(info.get_args(), [], "パーツ構造エラーの引数は空である")
+			_helper.assert_equal(info.context, JSON_PATH + " / パーツ「00_back_hair」", "構造が不正なパーツを保持する")
+			_helper.assert_array(info.args, [], "パーツ構造エラーの引数は空である")
 
 
 ## キャンバスの欠落・0・検証順序をまとめ、型と整数の範囲も個別に確認する。
@@ -168,8 +168,8 @@ func _test_canvas_errors() -> void:
 		data.canvas = test_case[0]
 		var info := _expect_invalid(data, Generator.ErrorCode.INVALID_INTEGER, test_case[2])
 		if info != null:
-			_helper.assert_equal(info.get_context(), JSON_PATH, "キャンバスの対象はJSONパスである")
-			_helper.assert_array(info.get_args(), ["canvas." + str(test_case[1]), 1], "最初の不正フィールドと最小値を保持する")
+			_helper.assert_equal(info.context, JSON_PATH, "キャンバスの対象はJSONパスである")
+			_helper.assert_array(info.args, ["canvas." + str(test_case[1]), 1], "最初の不正フィールドと最小値を保持する")
 	for field in ["width", "height"]:
 		for value in [-1, 1.2, true, "8", null, 2147483648]:
 			var data := _valid_data()
@@ -185,7 +185,7 @@ func _test_part_integers() -> void:
 		var info := _expect_invalid(missing, Generator.ErrorCode.INVALID_INTEGER, "parts.00_back_hair.%s 欠落" % field)
 		if info != null:
 			var minimum := 0 if field == "x" or field == "y" else 1
-			_helper.assert_array(info.get_args(), [field, minimum], "欠落した数値フィールドと最小値を保持する")
+			_helper.assert_array(info.args, [field, minimum], "欠落した数値フィールドと最小値を保持する")
 		for value in [-1, 0.5, true, "2", null, 2147483648]:
 			var data := _valid_data()
 			data.parts["00_back_hair"][field] = value
@@ -261,8 +261,8 @@ func _test_textures() -> void:
 	for test_case in cases:
 		var info := _expect_invalid(test_case[0], test_case[1], test_case[3])
 		if info != null:
-			_helper.assert_equal(info.get_context(), JSON_PATH + " / パーツ「00_back_hair」", "画像エラーのパーツを保持する")
-			_helper.assert_array(info.get_args(), [WORK.path_join(test_case[2])], "対象の画像パスを保持する")
+			_helper.assert_equal(info.context, JSON_PATH + " / パーツ「00_back_hair」", "画像エラーのパーツを保持する")
+			_helper.assert_array(info.args, [WORK.path_join(test_case[2])], "対象の画像パスを保持する")
 
 
 ## パーツ名の不正・変換後の重複と、ディレクトリ由来のルート名を確認する。
@@ -271,8 +271,8 @@ func _test_node_names() -> void:
 	duplicate.parts["03_arm"] = _part()
 	var duplicate_result := _expect_invalid(duplicate, Generator.ErrorCode.DUPLICATE_NODE_NAME, "パーツ名03_arm（変換後のArmが重複）")
 	if duplicate_result != null:
-		_helper.assert_equal(duplicate_result.get_context(), JSON_PATH + " / パーツ「03_arm」", "重複したパーツを保持する")
-		_helper.assert_array(duplicate_result.get_args(), ["Arm"], "変換後の重複名を保持する")
+		_helper.assert_equal(duplicate_result.context, JSON_PATH + " / パーツ「03_arm」", "重複したパーツを保持する")
+		_helper.assert_array(duplicate_result.args, ["Arm"], "変換後の重複名を保持する")
 	var cases := {
 		"03_": "",
 		"03_.": ".",
@@ -284,8 +284,8 @@ func _test_node_names() -> void:
 		data.parts[key] = _part()
 		var info := _expect_invalid(data, Generator.ErrorCode.INVALID_NODE_NAME, "パーツ名 = %s" % var_to_str(key))
 		if info != null:
-			_helper.assert_equal(info.get_context(), JSON_PATH + " / パーツ「%s」" % key, "不正な名前のパーツを保持する")
-		_helper.assert_array(info.get_args(), [cases[key]], "変換後の不正な名前を保持する")
+			_helper.assert_equal(info.context, JSON_PATH + " / パーツ「%s」" % key, "不正な名前のパーツを保持する")
+		_helper.assert_array(info.args, [cases[key]], "変換後の不正な名前を保持する")
 	_helper.change_test_name("ルートノード名のエラー")
 	var directory := "res://tests/sprite_assembler/fixtures/invalid.root"
 	var json_path := directory.path_join("parts.json")
@@ -293,8 +293,8 @@ func _test_node_names() -> void:
 	var info := Generator.generate(json_path)
 	_assert_failure(info, Generator.ErrorCode.INVALID_NODE_NAME, output_path)
 	if info != null:
-		_helper.assert_equal(info.get_context(), json_path + " / ルートノード（ディレクトリ名「invalid.root」）", "対象JSONと変換元ディレクトリを保持する")
-		_helper.assert_array(info.get_args(), ["Invalid.root"], "変換後のルート名を保持する")
+		_helper.assert_equal(info.context, json_path + " / ルートノード（ディレクトリ名「invalid.root」）", "対象JSONと変換元ディレクトリを保持する")
+		_helper.assert_array(info.args, ["Invalid.root"], "変換後のルート名を保持する")
 
 
 ## プロジェクト直下への配置と、JSONを開けない場合の情報を確認する。
@@ -303,13 +303,13 @@ func _test_input_paths() -> void:
 	var directory_result := Generator.generate("res://parts.json")
 	_assert_failure(directory_result, Generator.ErrorCode.INVALID_DIRECTORY, OUTPUT)
 	if directory_result != null:
-		_helper.assert_equal(directory_result.get_context(), "res://parts.json", "配置先の不正なパスを保持する")
-		_helper.assert_array(directory_result.get_args(), [], "配置先エラーの引数は空である")
+		_helper.assert_equal(directory_result.context, "res://parts.json", "配置先の不正なパスを保持する")
+		_helper.assert_array(directory_result.args, [], "配置先エラーの引数は空である")
 	var open_result := Generator.generate(WORK + "/missing.json")
 	_assert_failure(open_result, Generator.ErrorCode.JSON_OPEN_FAILED, OUTPUT)
 	if open_result != null:
-		_helper.assert_equal(open_result.get_context(), WORK + "/missing.json", "読み込めないJSONパスを保持する")
-		_helper.assert_array(open_result.get_args(), [ERR_FILE_NOT_FOUND], "読み込み失敗の組み込みエラーを保持する")
+		_helper.assert_equal(open_result.context, WORK + "/missing.json", "読み込めないJSONパスを保持する")
+		_helper.assert_array(open_result.args, [ERR_FILE_NOT_FOUND], "読み込み失敗の組み込みエラーを保持する")
 
 
 ## 成功・失敗のファクトリが生成結果の契約を満たすことを確認する。
@@ -322,13 +322,13 @@ func _test_result_factories() -> void:
 	if failure == null:
 		return
 	_helper.assert_false(failure.is_success(), "エラーコードを失敗と判定する")
-	_helper.assert_equal(failure.get_code(), Generator.ErrorCode.INVALID_INTEGER, "失敗コードを返す")
-	_helper.assert_equal(failure.get_output_path(), "", "失敗時の保存先は空である")
-	_helper.assert_equal(failure.get_context(), "example", "失敗時の対象を保持する")
-	_helper.assert_array(failure.get_args(), ["width", 1], "失敗時の引数を保持する")
+	_helper.assert_equal(failure.code, Generator.ErrorCode.INVALID_INTEGER, "失敗コードを返す")
+	_helper.assert_equal(failure.output_path, "", "失敗時の保存先は空である")
+	_helper.assert_equal(failure.context, "example", "失敗時の対象を保持する")
+	_helper.assert_array(failure.args, ["width", 1], "失敗時の引数を保持する")
 	_helper.assert_false(Generator.format_error(failure).strip_edges().is_empty(), "失敗情報を整形できる")
 	var normalized := Generator.GenerateResult.new(Generator.ErrorCode.INVALID_DIRECTORY, OUTPUT, "example", [])
-	_helper.assert_equal(normalized.get_output_path(), "", "失敗時は渡された保存先を空にする")
+	_helper.assert_equal(normalized.output_path, "", "失敗時は渡された保存先を空にする")
 
 
 ## 成功結果の保存先・コード・対象・引数・メッセージを確認する。[br]
@@ -338,34 +338,27 @@ func _assert_ok(result: Generator.GenerateResult) -> void:
 	if result == null:
 		return
 	_helper.assert_true(result.is_success(), "シーンの生成に成功する")
-	_helper.assert_equal(result.get_output_path(), OUTPUT, "保存先を保持する")
-	_helper.assert_equal(result.get_code(), Generator.ErrorCode.OK, "エラーが発生していない")
-	_helper.assert_equal(result.get_context(), "", "正常時の対象は空である")
-	_helper.assert_array(result.get_args(), [], "正常時の引数は空である")
+	_helper.assert_equal(result.output_path, OUTPUT, "保存先を保持する")
+	_helper.assert_equal(result.code, Generator.ErrorCode.OK, "エラーが発生していない")
+	_helper.assert_equal(result.context, "", "正常時の対象は空である")
+	_helper.assert_array(result.args, [], "正常時の引数は空である")
 	_helper.assert_equal(Generator.format_error(result), "", "正常時のメッセージは空である")
 
 
-## 正常時の正規化と、入力・取得した配列の変更から引数が保護されることを確認する。
+## 正常時の正規化と、元配列の変更から引数が保護されることを確認する。
 func _test_result_args() -> void:
 	_helper.change_test_name("エラー引数の独立性")
 	var ok_info := Generator.GenerateResult.new(Generator.ErrorCode.OK, OUTPUT, "unused-context", ["unused-arg"])
-	_helper.assert_equal(ok_info.get_output_path(), OUTPUT, "正常時は渡された保存先を保持する")
-	_helper.assert_equal(ok_info.get_code(), Generator.ErrorCode.OK, "正常コードを保持する")
-	_helper.assert_equal(ok_info.get_context(), "", "正常時は渡された対象を空にする")
-	_helper.assert_array(ok_info.get_args(), [], "正常時は渡された引数を空にする")
+	_helper.assert_equal(ok_info.output_path, OUTPUT, "正常時は渡された保存先を保持する")
+	_helper.assert_equal(ok_info.code, Generator.ErrorCode.OK, "正常コードを保持する")
+	_helper.assert_equal(ok_info.context, "", "正常時は渡された対象を空にする")
+	_helper.assert_array(ok_info.args, [], "正常時は渡された引数を空にする")
 	var source: Array = ["width", 1]
 	var info := Generator.GenerateResult.failure(Generator.ErrorCode.INVALID_INTEGER, "example", source)
-	_helper.assert_array(info.get_args(), ["width", 1], "異常時の引数を取得できる")
+	_helper.assert_array(info.args, ["width", 1], "異常時の引数を取得できる")
 	source[0] = "changed"
 	source.clear()
-	_helper.assert_array(info.get_args(), ["width", 1], "元配列の変更で保持した引数は変わらない")
-	var args := info.get_args()
-	args[0] = "changed"
-	args[1] = 99
-	_helper.assert_array(info.get_args(), ["width", 1], "取得した配列の要素変更から引数を保護する")
-	args.clear()
-	_helper.assert_array(info.get_args(), ["width", 1], "取得した配列のクリアから引数を保護する")
-	_helper.assert_false(Generator.format_error(info).strip_edges().is_empty(), "取得配列の変更後もエラーメッセージを生成できる")
+	_helper.assert_array(info.args, ["width", 1], "元配列の変更で保持した引数は変わらない")
 
 
 ## 静的メソッドを連続実行しても、引数を含む取得済みの生成結果が変化しないことを確認する。
@@ -384,10 +377,10 @@ func _test_result_independence() -> void:
 	if success == null or not success.is_success():
 		return
 	_helper.assert_not_equal(success, previous, "成功と失敗で別の結果を返す")
-	_helper.assert_equal(previous.get_code(), Generator.ErrorCode.INVALID_INTEGER, "成功後も以前の失敗コードを保持する")
-	_helper.assert_equal(previous.get_context(), WORK + "/parts.json", "成功後も以前の対象を保持する")
-	_helper.assert_array(previous.get_args(), ["canvas.width", 1], "成功後も以前の引数を保持する")
-	_helper.assert_equal(previous.get_output_path(), "", "失敗結果に後続の保存先が混入しない")
+	_helper.assert_equal(previous.code, Generator.ErrorCode.INVALID_INTEGER, "成功後も以前の失敗コードを保持する")
+	_helper.assert_equal(previous.context, WORK + "/parts.json", "成功後も以前の対象を保持する")
+	_helper.assert_array(previous.args, ["canvas.width", 1], "成功後も以前の引数を保持する")
+	_helper.assert_equal(previous.output_path, "", "失敗結果に後続の保存先が混入しない")
 	_helper.assert_equal(Generator.format_error(previous), previous_message, "成功後も同じ失敗メッセージを生成できる")
 	if not _remove_file(OUTPUT):
 		return
@@ -397,14 +390,14 @@ func _test_result_independence() -> void:
 	if next == null:
 		return
 	_helper.assert_not_equal(next, previous, "連続した失敗でも別の結果を返す")
-	_helper.assert_equal(next.get_context(), WORK + "/parts.json / パーツ「00_back_hair」", "次の失敗対象を保持する")
-	_helper.assert_array(next.get_args(), ["x", 0], "次の失敗の引数を保持する")
+	_helper.assert_equal(next.context, WORK + "/parts.json / パーツ「00_back_hair」", "次の失敗対象を保持する")
+	_helper.assert_array(next.args, ["x", 0], "次の失敗の引数を保持する")
 	_assert_ok(success)
 	_helper.assert_false(previous.is_success(), "後続の失敗後も以前の結果は失敗である")
-	_helper.assert_equal(previous.get_code(), Generator.ErrorCode.INVALID_INTEGER, "後続の失敗後も以前のコードを保持する")
-	_helper.assert_equal(previous.get_context(), WORK + "/parts.json", "異なる失敗対象が混入しない")
-	_helper.assert_array(previous.get_args(), ["canvas.width", 1], "異なる失敗引数が混入しない")
-	_helper.assert_equal(previous.get_output_path(), "", "後続の失敗後も以前の失敗の保存先は空である")
+	_helper.assert_equal(previous.code, Generator.ErrorCode.INVALID_INTEGER, "後続の失敗後も以前のコードを保持する")
+	_helper.assert_equal(previous.context, WORK + "/parts.json", "異なる失敗対象が混入しない")
+	_helper.assert_array(previous.args, ["canvas.width", 1], "異なる失敗引数が混入しない")
+	_helper.assert_equal(previous.output_path, "", "後続の失敗後も以前の失敗の保存先は空である")
 	_helper.assert_equal(Generator.format_error(previous), previous_message, "後続の失敗後も以前と同じメッセージを生成できる")
 
 
@@ -452,14 +445,14 @@ func _test_format_branches() -> void:
 	var info := Generator.GenerateResult.failure(Generator.ErrorCode.INVALID_INTEGER, "format-context", args)
 	args[0] = "changed_field"
 	args[1] = 99
-	_helper.assert_array(info.get_args(), ["requested_field", 3], "元配列の変更後も元のフィールドと最小値を保持する")
+	_helper.assert_array(info.args, ["requested_field", 3], "元配列の変更後も元のフィールドと最小値を保持する")
 	_helper.assert_false(Generator.format_error(info).strip_edges().is_empty(), "元配列の変更後も整形できる")
 	for integer_args in [["x", 0], ["width", 1]]:
 		_helper.change_test_name("エラーフォーマット: INVALID_INTEGER / %s" % var_to_str(integer_args))
 		var integer_info := Generator.GenerateResult.failure(
 				Generator.ErrorCode.INVALID_INTEGER, "", integer_args,
 		)
-		_helper.assert_array(integer_info.get_args(), integer_args, "整数の対象フィールドと最小値を保持する")
+		_helper.assert_array(integer_info.args, integer_args, "整数の対象フィールドと最小値を保持する")
 		_helper.assert_false(Generator.format_error(integer_info).strip_edges().is_empty(), "整数の各最小値を整形できる")
 
 
@@ -499,7 +492,7 @@ func _write_json(source: String) -> bool:
 func _assert_failure(result: Generator.GenerateResult, expected_code: Generator.ErrorCode, output_path: String) -> void:
 	_helper.assert_true(result is Generator.GenerateResult, "失敗時も有効な生成結果を返す")
 	if result != null:
-		_helper.assert_equal(result.get_code(), expected_code, "期待するエラーコードを返す")
+		_helper.assert_equal(result.code, expected_code, "期待するエラーコードを返す")
 	_helper.assert_false(FileAccess.file_exists(output_path), "不完全なシーンを保存しない")
 
 
