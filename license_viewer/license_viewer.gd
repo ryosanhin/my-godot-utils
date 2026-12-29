@@ -6,16 +6,16 @@ signal closed
 
 const LicenseProvider := preload("godot_license_provider.gd")
 
-## UTF-8のtxt。配列順で表示し、本文を翻訳しない。
-@export_file("*.txt") var license_paths: Array[String] = []
-## 未設定ならGodot標準Themeを使用する。
-@export var display_theme: Theme
-@export_range(8, 64, 1) var body_font_size: int = 16
-@export var close_on_background_click: bool = true
+## インスペクターで指定するUTF-8のtxt。配列順で表示し、本文を翻訳しない。
+@export_file("*.txt") var _license_paths: Array[String] = []
+## インスペクターで指定する表示Theme。未設定ならGodot標準Themeを使用する。
+@export var _display_theme: Theme
+@export_range(8, 64, 1) var _body_font_size: int = 16
+@export var _close_on_background_click: bool = true
 ## ビューアの終了に使用するInputMapのアクション名。SceneTreeへの追加前に設定する。
 @export_custom(PROPERTY_HINT_INPUT_NAME, "show_builtin")
 var cancel_action: StringName = &"ui_cancel"
-@export var title: String = "Licenses"
+@export var _title: String = "Licenses"
 
 var _closing := false
 var _sections := PackedStringArray()
@@ -35,13 +35,13 @@ var _cancel_action_valid := false
 ## 表示内容を一度だけ生成し、フォーカスをビューア内へ移す。
 func _ready() -> void:
 	_validate_cancel_action()
-	_root.theme = display_theme
-	_title_label.text = title
+	_root.theme = _display_theme
+	_title_label.text = _title
 	_scroll.get_v_scroll_bar().focus_mode = Control.FOCUS_ALL
 	_close_button.pressed.connect(close)
 	_input_blocker.gui_input.connect(_on_background_input)
 	get_window().focus_exited.connect(_reset_close_input)
-	for path in license_paths:
+	for path in _license_paths:
 		_sections.append(_read_license(path))
 	_sections.append_array(LicenseProvider.get_sections())
 	for section in _sections:
@@ -155,9 +155,9 @@ func _handle_focus_input(event: InputEvent) -> bool:
 func _handle_scroll_input(event: InputEvent) -> void:
 	var movement := 0
 	if event.is_action_pressed("ui_down", true):
-		movement = body_font_size * 3
+		movement = _body_font_size * 3
 	elif event.is_action_pressed("ui_up", true):
-		movement = -body_font_size * 3
+		movement = -_body_font_size * 3
 	elif event.is_action_pressed("ui_page_down", true):
 		movement = int(_scroll.size.y * 0.9)
 	elif event.is_action_pressed("ui_page_up", true):
@@ -184,13 +184,13 @@ func _on_background_input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
 		return
 	if event.pressed:
-		_background_pressed = close_on_background_click
+		_background_pressed = _close_on_background_click
 		return
 	var panel_position: Vector2 = _panel.get_global_transform().affine_inverse() * (
 		_input_blocker.get_global_transform() * event.position
 	)
 	var should_close := (
-		_background_pressed and close_on_background_click
+		_background_pressed and _close_on_background_click
 		and not Rect2(Vector2.ZERO, _panel.size).has_point(panel_position)
 	)
 	_background_pressed = false
@@ -235,6 +235,6 @@ func _add_section(text: String) -> void:
 	label.selection_enabled = true
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.add_theme_font_size_override("normal_font_size", body_font_size)
+	label.add_theme_font_size_override("normal_font_size", _body_font_size)
 	label.text = text
 	_container.add_child(label)
