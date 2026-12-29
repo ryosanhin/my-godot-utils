@@ -1,7 +1,8 @@
 extends Control
 ## 保存の呼び出しと音声再生をゲーム側で組み合わせる例。
 
-@export var persistence_enabled: bool = false
+## インスペクターで指定するサンプル起動時の永続化設定。
+@export var _persistence_enabled: bool = false
 
 var _original_layout: AudioBusLayout
 var _music_cue: AudioCue
@@ -21,7 +22,7 @@ func _enter_tree() -> void:
 	_original_layout = AudioServer.generate_bus_layout()
 	AudioServer.set_bus_layout(preload("res://audio_management/examples/example_audio_bus_layout.tres"))
 	var settings := get_node("AudioSettings") as AudioSettings
-	settings.persistence_enabled = persistence_enabled
+	settings.persistence_enabled = _persistence_enabled
 	settings.persistence_failed.connect(_show_error, CONNECT_DEFERRED)
 
 

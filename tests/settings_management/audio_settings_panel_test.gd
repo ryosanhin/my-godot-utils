@@ -56,8 +56,8 @@ func _run() -> void:
 	_helper.assert_equal(_changes, 2, "外部変更も一度だけ通知する")
 	var music_row := panel.get_node("%MusicVolumeRow") as VolumeSliderRow
 	var sfx_row := panel.get_node("%SfxVolumeRow") as VolumeSliderRow
-	music_row.title = "Music renamed"
-	sfx_row.title = "Effects renamed"
+	music_row._title = "Music renamed"
+	sfx_row._title = "Effects renamed"
 	_helper.assert_equal(music_row.get_displayed_volume(), 0.63, "BGM初期値も同期する")
 	music_row.get_slider().value = 33.0
 	_helper.assert_equal(settings.get_music_volume(), 0.33, "BGM行はBGMだけを変更する")

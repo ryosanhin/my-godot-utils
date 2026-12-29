@@ -84,10 +84,12 @@ APIからの有限値は0～1へ制限し、NaN・無限大は変更を無視し
 `get_initial_focus_control()` でマスターのスライダーを取得し、ゲーム側から `grab_focus()` を呼べます。パネル自身はフォーカスを奪いません。
 `preview_enabled` はready前に指定します（標準false）。有効時の試聴ボタンで `sfx_preview_requested` を通知し、ゲーム側が再生を接続します。
 
-`VolumeSliderRow` は `title` で表示名を指定します。`display_volume(value)` は通知なしの表示更新、`get_displayed_volume()` は表示値、`get_slider()` はフォーカス等のための操作対象です。
+`VolumeSliderRow` の表示名は、インスペクターの `_title` で指定します。`display_volume(value)` は通知なしの表示更新、`get_displayed_volume()` は表示値、`get_slider()` はフォーカス等のための操作対象です。
 `volume_changed(value: float)` はユーザー変更を線形音量で通知します。スライダーは0～100、刻み1。モデルの小数値は表示だけ1%刻みへ丸め、正の音量は最低1%と表示します。内部音量が0の場合だけ0%と表示し、操作前の値を書き戻しません。
 百分率ラベルはThemeのフォントから必要幅を確保するため、桁数でスライダー幅が変わりません。
 外部コードで表示だけ更新する場合は `display_volume()` を使用してください。
+
+`_title` はインスペクター用の設定であり、外部スクリプト向けの公開APIには含めません。`AudioSettings` の全エクスポートプロパティと `AudioSettingsPanel.preview_enabled` は、外部スクリプトから設定する既存の契約を維持します。
 
 `SettingsStore.load_from(path) / save_to(path)` はErrorを返します。セクション・キーの取得・設定はConfigFileの `get_value / set_value` を使います。
 `load_from` は失敗時に以前のデータを維持します。`save_to` は現在のConfigFile全体を保存します。未知のキーのマージは利用側の責務で、AudioSettingsでは保存直前に既存ファイルを読み直して維持します。
@@ -169,8 +171,19 @@ var error := settings.save()  # この時点でのみ永続化（有効時）
 2. 音量を変え、閉じて再表示し、値が維持されることを確認します。
 3. Persistenceをオンにすると保存値を読み直します（未作成なら初期値）。オフにするとファイルに触れず初期値を読み直します。この再読み込みはサンプル側の明示処理です。
 4. オンの状態で調整し、Close settingsで保存します。保存先は既存のゲーム設定と分けた `user://audio_settings_example.cfg` です。
-5. 再起動後にオンにすると最後の保存値を復元します。起動直後からの復元を確認する場合はサンプルルートの `persistence_enabled` をtrueにしてF6で再起動します。
+5. 再起動後にオンにすると最後の保存値を復元します。起動直後からの復元を確認する場合はサンプルルートのインスペクターで `_persistence_enabled` をtrueにしてF6で再起動します。
 6. 画面を開いている間は保存ファイルの更新時刻・内容が変化せず、閉じる操作でのみ更新されることを確認します。
+
+### 既存シーンの移行
+
+| 対象 | 旧名 | 新名 |
+| --- | --- | --- |
+| VolumeSliderRowのインスペクター設定 | `title` | `_title` |
+| サンプルルートの起動時設定 | `persistence_enabled` | `_persistence_enabled` |
+
+既存の継承シーンやインスタンスに旧名で値を保存している場合、自動移行は行いません。シーンをバックアップし、新しいスクリプトで開いて再保存する前に、対象ノードの`.tscn`内の保存キーを変更して値を維持してください。独自の`.tres`、アニメーションのプロパティパス、文字列参照に保存された旧名も対象です。同名の別ノードのプロパティを一括置換しないでください。外部コードから行名を直接代入していた場合は、インスペクター設定へ移してください。
+
+サンプルの `_persistence_enabled` はインスペクター専用です。`AudioSettings.persistence_enabled` はpublicのままなので、設定ノードへの代入や永続化ファイルの内容を変更する必要はありません。
 
 ## テストと実機確認
 
