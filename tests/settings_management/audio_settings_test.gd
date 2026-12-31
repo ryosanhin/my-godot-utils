@@ -43,10 +43,10 @@ func _run() -> void:
 ## [param path]: このテストで使用する保存先。
 func _new_settings(path: String) -> AudioSettings:
 	var settings := AudioSettings.new()
-	settings.settings_path = path
-	settings.master_bus = _bus_names[0]
-	settings.music_bus = _bus_names[1]
-	settings.sfx_bus = _bus_names[2]
+	settings._settings_path = path
+	settings._master_bus = _bus_names[0]
+	settings._music_bus = _bus_names[1]
+	settings._sfx_bus = _bus_names[2]
 	return settings
 
 
@@ -68,7 +68,7 @@ func _test_memory_and_buses() -> void:
 	_helper.change_test_name("メモリ上の音量とバスへの適用")
 	var settings := _new_settings(_path)
 	_helper.assert_false(settings.persistence_enabled, "永続化の初期値はfalse")
-	settings.default_music_volume = 0.65
+	settings._default_music_volume = 0.65
 	root.add_child(settings)
 	_helper.assert_equal(settings.get_music_volume(), 0.65, "指定した初期音量を適用する")
 	settings.changed.connect(_count_change)
@@ -109,8 +109,8 @@ func _test_memory_and_buses() -> void:
 func _test_missing_bus() -> void:
 	_helper.change_test_name("欠落バスと正常バスの独立性")
 	var settings := _new_settings(_path)
-	settings.music_bus = &"NoSuchSettingsBus"
-	settings.default_music_volume = 0.65
+	settings._music_bus = &"NoSuchSettingsBus"
+	settings._default_music_volume = 0.65
 	var real_master := AudioServer.get_bus_volume_db(0)
 	root.add_child(settings)
 	_helper.assert_equal(AudioServer.get_bus_volume_db(0), real_master, "初期化時も欠落バスからMasterへ誤適用しない")
@@ -184,7 +184,7 @@ func _test_invalid_values() -> void:
 	_helper.assert_equal(store.save(_path), OK, "不正値を含むファイルを準備する")
 	var settings := _new_settings(_path)
 	settings.persistence_enabled = true
-	settings.default_master_volume = 0.6
+	settings._default_master_volume = 0.6
 	root.add_child(settings)
 	_helper.assert_equal(settings.get_master_volume(), 0.6, "文字列は初期値に戻す")
 	_helper.assert_equal(settings.get_music_volume(), 0.0, "保存値の下限を適用する")

@@ -26,13 +26,13 @@ func _run() -> void:
 		return
 	var path := _directory.path_join("settings.cfg")
 	var settings := AudioSettings.new()
-	settings.master_bus = &"NoUIBusMaster"
-	settings.music_bus = &"NoUIBusMusic"
-	settings.sfx_bus = &"NoUIBusSFX"
+	settings._master_bus = &"NoUIBusMaster"
+	settings._music_bus = &"NoUIBusMusic"
+	settings._sfx_bus = &"NoUIBusSFX"
 	settings.persistence_enabled = true
-	settings.settings_path = path
-	settings.default_master_volume = 0.42
-	settings.default_music_volume = 0.63
+	settings._settings_path = path
+	settings._default_master_volume = 0.42
+	settings._default_music_volume = 0.63
 	root.add_child(settings)
 	settings.changed.connect(_count_change)
 	var panel: AudioSettingsPanel = PanelScene.instantiate()
@@ -98,9 +98,9 @@ func _run() -> void:
 	_helper.assert_equal(settings.get_master_volume(), 0.0, "1%の表示から0へ操作して無音にできる")
 	_helper.assert_equal(tiny_label.text, "0%", "音量0は0%と表示する")
 	var other := AudioSettings.new()
-	other.master_bus = &"NoUIBusMaster"
-	other.music_bus = &"NoUIBusMusic"
-	other.sfx_bus = &"NoUIBusSFX"
+	other._master_bus = &"NoUIBusMaster"
+	other._music_bus = &"NoUIBusMusic"
+	other._sfx_bus = &"NoUIBusSFX"
 	root.add_child(other)
 	panel.bind_settings(other)
 	panel.bind_settings(other)
