@@ -24,12 +24,13 @@ func _run() -> void:
 	if setup != OK:
 		await _helper.finish(self, "AudioSettingsPanel")
 		return
+	var path := _directory.path_join("settings.cfg")
 	var settings := AudioSettings.new()
 	settings.master_bus = &"NoUIBusMaster"
 	settings.music_bus = &"NoUIBusMusic"
 	settings.sfx_bus = &"NoUIBusSFX"
 	settings.persistence_enabled = true
-	settings.settings_path = _directory.path_join("settings.cfg")
+	settings.settings_path = path
 	settings.default_master_volume = 0.42
 	settings.default_music_volume = 0.63
 	root.add_child(settings)
@@ -50,7 +51,7 @@ func _run() -> void:
 	slider.value = 28.0
 	_helper.assert_equal(settings.get_master_volume(), 0.28, "スライダー操作で即時反映する")
 	_helper.assert_equal(_changes, 1, "モデル通知が循環しない")
-	_helper.assert_false(FileAccess.file_exists(settings.settings_path), "操作だけでは保存しない")
+	_helper.assert_false(FileAccess.file_exists(path), "操作だけでは保存しない")
 	settings.set_master_volume(0.57)
 	_helper.assert_equal(slider.value, 57.0, "外部の変更を表示へ同期する")
 	_helper.assert_equal(_changes, 2, "外部変更も一度だけ通知する")
@@ -72,16 +73,16 @@ func _run() -> void:
 	_helper.assert_equal(slider.value, 42.0, "リセット後にUIを同期する")
 	preview_button.pressed.emit()
 	_helper.assert_equal(_previews, 1, "試聴要求はボタン操作で一度発生する")
-	_helper.assert_false(FileAccess.file_exists(settings.settings_path), "リセットでも保存しない")
+	_helper.assert_false(FileAccess.file_exists(path), "リセットでも保存しない")
 	_helper.assert_equal(settings.save(), OK, "ゲーム側の保存APIで保存できる")
-	var saved := FileAccess.get_file_as_bytes(settings.settings_path)
+	var saved := FileAccess.get_file_as_bytes(path)
 	slider.value = 19.0
 	panel.hide()
-	_helper.assert_equal(FileAccess.get_file_as_bytes(settings.settings_path), saved, "非表示化でも保存しない")
+	_helper.assert_equal(FileAccess.get_file_as_bytes(path), saved, "非表示化でも保存しない")
 	panel.show()
 	_helper.assert_equal(slider.value, 19.0, "再表示で値を維持する")
 	panel.free()
-	_helper.assert_equal(FileAccess.get_file_as_bytes(settings.settings_path), saved, "破棄でも保存しない")
+	_helper.assert_equal(FileAccess.get_file_as_bytes(path), saved, "破棄でも保存しない")
 	panel = PanelScene.instantiate()
 	root.add_child(panel)
 	_helper.assert_false((panel.get_initial_focus_control() as HSlider).editable, "未接続のパネルは操作を無効化する")
@@ -140,7 +141,7 @@ func _run() -> void:
 	_helper.assert_equal(row.get_slider().size, slider_size, "桁数でスライダー幅が変わらない")
 	row.free()
 	settings.free()
-	DirAccess.remove_absolute(_directory.path_join("settings.cfg"))
+	DirAccess.remove_absolute(path)
 	DirAccess.remove_absolute(_directory)
 	await _helper.finish(self, "AudioSettingsPanel")
 
