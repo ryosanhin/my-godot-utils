@@ -26,11 +26,16 @@ func load_scene_async() -> PackedScene:
 - 呼び出し元がリクエストへの参照を手放しても、メインの `SceneTree` がフレームを進める間は、結果を回収するまでリクエストを内部で保持します。
 - 完了をシグナルで扱う場合は `is_completed()` を先に確認し、未完了なら `completed` を待ちます。完了後のリソースも `await request.get_resource_async()` で取得できます。
 - 失敗理由は `get_error_code()` と `format_error()` で確認できます。
-- 正規化した `res://` パスを `resource_path` で取得できます。読み込み要求とエラー説明にはこのパスを使います。
-- 空文字列、解決できないUID、`res://` に正規化できないパス（`user://` やプロジェクト外の絶対パスなど）、存在しないリソースは `ErrorCode.INVALID_REFERENCE` として扱います。パスに解決できなかった場合は `resource_path` が空文字列になり、エラー説明には元の入力が表示されます。
+- 正規化した `res://` パスを `get_resource_path()` で取得できます。読み込み要求とエラー説明にはこのパスを使います。
+- 空文字列、解決できないUID、`res://` に正規化できないパス（`user://` やプロジェクト外の絶対パスなど）、存在しないリソースは `ErrorCode.INVALID_REFERENCE` として扱います。パスに解決できなかった場合は `get_resource_path()` が空文字列を返し、エラー説明には元の入力が表示されます。
 - 取得したリソースは、呼び出し側で必要な型にキャストします。読み込み失敗と型の不一致を区別する場合は、キャスト前の戻り値を確認します。
 
 他モジュールへの依存はありません。
+
+## 既存利用者の移行
+
+- `request.resource_path` の参照は `request.get_resource_path()` へ変更してください。
+- `request_error` は `_request_error` として保持する内部状態です。利用側から直接参照せず、失敗理由は `get_error_code()` と `format_error()` で確認してください。
 
 ## License
 

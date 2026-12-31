@@ -13,9 +13,11 @@
 | VolumeSliderRow（HBoxContainer） | 0～100のスライダーと百分率表示。表示更新と操作通知を分ける |
 
 1. `examples/` を除く `settings_management/` をプロジェクトへコピーします。実行部分はこのディレクトリだけで使用できます。UIが不要なら `ui/` も不要です。サンプルもコピーする場合は後述の依存ディレクトリも必要です。
-2. `audio_settings.tscn` をシーン切り替えで交換されない親の下へ配置します。Autoload登録は任意です。
-3. ゲーム側からパネルへ `bind_settings(settings)` で参照を渡します。パネルより設定ノードを長く保持してください。画面を閉じるときも設定ノードは残します。
-4. ライセンス表示としてリポジトリの [LICENSE](../LICENSE) もコピーしてください（MIT）。
+2. `audio_settings.tscn` を、ゲーム全体で常駐するシーンの下へ原則1つ配置します。Autoload登録やシングルトン化は必須ではありません。
+3. 必要に応じて継承シーンを作り、保存先、Audio Bus名、初期音量をインスペクターから設定して保存します。
+4. ゲーム側からパネルへ `bind_settings(settings)` で参照を渡します。パネルより設定ノードを長く保持してください。画面を閉じるときも設定ノードは残します。
+5. 実行中の音量は公開メソッドで変更し、永続化の有効・無効は `persistence_enabled` で制御します。保存する時点はゲーム側が選び、明示的に `save()` を呼びます。
+6. ライセンス表示としてリポジトリの [LICENSE](../LICENSE) もコピーしてください（MIT）。
 
 ```text
 GameRoot（常駐）
@@ -27,9 +29,25 @@ GameRoot（常駐）
 ```
 
 既存のAudioController、DI、SceneController、特定の画像・フォントへの依存はありません。
-`AudioSettings.new()` を直接配置しても同じ機能を使えます。スクリプトだけの場合は `settings_store.gd` も必要です。
-エクスポート変数はツリーへ追加する前（シーンならインスペクター）に設定します。`_ready()` で初期値・保存値を適用するため、音量変更はready後に行ってください。
+標準の設定値を使う場合は `AudioSettings.new()` による直接生成も可能です。スクリプトだけの場合は `settings_store.gd` も必要です。プロジェクト固有の初期設定には、インスペクターで設定済みのシーンを使用してください。
+初期設定はシーンに保存し、`_ready()` で初期値・保存値を適用します。現在の音量の変更はready後に公開メソッドで行ってください。
 ディレクトリを別の場所へ移す場合はGodotエディターから移動してシーンのリソース参照を更新してください。
+
+### インスペクター設定と公開API
+
+アンダースコア付きの7項目はプロジェクト固有の初期設定です。インスペクターから設定でき、外部スクリプト向けの公開APIには含めません。
+
+| インスペクター用のプロパティ | 標準値・用途 |
+| --- | --- |
+| `_settings_path` | `user://settings.cfg`。設定ファイルの保存先 |
+| `_master_bus` | `Master`。マスター音量の適用先 |
+| `_music_bus` | `Music`。BGM音量の適用先 |
+| `_sfx_bus` | `SFX`。効果音量の適用先 |
+| `_default_master_volume` | 1.0。マスターの初期音量 |
+| `_default_music_volume` | 1.0。BGMの初期音量 |
+| `_default_sfx_volume` | 1.0。効果音の初期音量 |
+
+各初期音量のインスペクター範囲は0～1、刻みは0.01です。`persistence_enabled` は初期値falseの公開プロパティとして、実行環境やゲーム側の方針に応じて変更できます。変更だけでは読み込み・保存は行いません。現在の音量には、後述のgetter・setterと `reset_to_defaults()` を使用します。
 
 ## Audio Bus
 
@@ -38,7 +56,7 @@ GameRoot（常駐）
 プロジェクト設定の `audio/buses/default_bus_layout` で利用するレイアウトを指定してください。
 音声プレイヤーの出力先もMusicまたはSFXに設定します。
 
-- バス名は `master_bus / music_bus / sfx_bus` で変更できます。別々のバス名を指定してください。同じ名前に複数項目を割り当てる構成は対象外です。
+- AudioSettingsのバス名は、インスペクターの `_master_bus / _music_bus / _sfx_bus` で設定します。別々のバス名を指定してください。同じ名前に複数項目を割り当てる構成は対象外です。
 - バスは自動生成しません。存在しないバスは無視し、Masterへの代替適用は行いません。他の正常なバスは引き続き操作できます。
 - 線形音量0は無音、1は設定による減衰なしです。0から正の値へ復帰できます。
 - 既存のmute・solo・エフェクト設定は変更しません。別の仕組みでmuteされている場合はそちらで解除してください。
@@ -48,17 +66,17 @@ GameRoot（常駐）
 `AudioController` は再生・停止、`AudioCue.volume` は素材ごとの音量、`AudioSettings` はユーザーのカテゴリ音量を担当します。
 併用時はAudioControllerの `music_bus = &"Music"`、`sfx_bus = &"SFX"` を指定します。既存クラスの変更は不要です。
 
-## 単独利用と初期音量
+## 常駐ノードの利用と初期音量
+
+例えば常駐シーン直下にAudioSettingsを配置し、インスペクターでBGMと効果音の初期音量を0.8に設定します。ゲーム側のスクリプトは配置済みのノードを参照し、現在の音量を公開メソッドで操作します。
 
 ```gdscript
-var settings := AudioSettings.new()
-settings.default_master_volume = 1.0
-settings.default_music_volume = 0.8
-settings.default_sfx_volume = 0.8
-settings.persistence_enabled = false  # Webや展示用。スタンドアロンでも指定可能
-add_child(settings)  # _ready()で初期値を反映
-settings.set_music_volume(0.5)
-print(settings.get_music_volume())
+@onready var _settings: AudioSettings = $AudioSettings
+
+
+func _ready() -> void:
+	_settings.set_music_volume(0.5)
+	print(_settings.get_music_volume())
 ```
 
 各初期値の標準は1.0です。実行中の変更は初期値を書き換えません。
@@ -84,10 +102,12 @@ APIからの有限値は0～1へ制限し、NaN・無限大は変更を無視し
 `get_initial_focus_control()` でマスターのスライダーを取得し、ゲーム側から `grab_focus()` を呼べます。パネル自身はフォーカスを奪いません。
 `preview_enabled` はready前に指定します（標準false）。有効時の試聴ボタンで `sfx_preview_requested` を通知し、ゲーム側が再生を接続します。
 
-`VolumeSliderRow` は `title` で表示名を指定します。`display_volume(value)` は通知なしの表示更新、`get_displayed_volume()` は表示値、`get_slider()` はフォーカス等のための操作対象です。
+`VolumeSliderRow` の表示名は、インスペクターの `_title` で指定します。`display_volume(value)` は通知なしの表示更新、`get_displayed_volume()` は表示値、`get_slider()` はフォーカス等のための操作対象です。
 `volume_changed(value: float)` はユーザー変更を線形音量で通知します。スライダーは0～100、刻み1。モデルの小数値は表示だけ1%刻みへ丸め、正の音量は最低1%と表示します。内部音量が0の場合だけ0%と表示し、操作前の値を書き戻しません。
 百分率ラベルはThemeのフォントから必要幅を確保するため、桁数でスライダー幅が変わりません。
 外部コードで表示だけ更新する場合は `display_volume()` を使用してください。
+
+`_title` はインスペクター用の設定であり、外部スクリプト向けの公開APIには含めません。`AudioSettings` の公開exportプロパティは `persistence_enabled` のみです。`AudioSettingsPanel.preview_enabled` は、ready前に外部スクリプトから設定する既存の契約を維持します。
 
 `SettingsStore.load_from(path) / save_to(path)` はErrorを返します。セクション・キーの取得・設定はConfigFileの `get_value / set_value` を使います。
 `load_from` は失敗時に以前のデータを維持します。`save_to` は現在のConfigFile全体を保存します。未知のキーのマージは利用側の責務で、AudioSettingsでは保存直前に既存ファイルを読み直して維持します。
@@ -95,16 +115,17 @@ APIからの有限値は0～1へ制限し、NaN・無限大は変更を無視し
 
 ## 永続化と保存タイミング
 
-スタンドアロンで保存を有効にする例です。Webでも同じ指定が可能です。
+スタンドアロンで初回から保存値を読み込む例です。親のインスペクターで配置済みのAudioSettingsを `_settings` に割り当て、子のreadyより前に永続化を有効にします。保存先はAudioSettingsのインスペクターで指定してください。Webでも同じ指定が可能です。
 
 ```gdscript
-var settings := AudioSettings.new()
-settings.persistence_enabled = true
-settings.settings_path = "user://settings.cfg"
-add_child(settings)
+@export var _settings: AudioSettings
+
+
+func _enter_tree() -> void:
+	_settings.persistence_enabled = true
 ```
 
-標準保存先は `user://settings.cfg`。user://内の任意のファイルへ変更可能です。親ディレクトリは利用側で作成してください。
+標準保存先は `user://settings.cfg`。インスペクターの `_settings_path` でuser://内の任意のファイルへ変更可能です。親ディレクトリは利用側で作成してください。
 `res://`、絶対パス、相対パス、`..` を含むパスは拒否します。
 
 ```ini
@@ -169,8 +190,28 @@ var error := settings.save()  # この時点でのみ永続化（有効時）
 2. 音量を変え、閉じて再表示し、値が維持されることを確認します。
 3. Persistenceをオンにすると保存値を読み直します（未作成なら初期値）。オフにするとファイルに触れず初期値を読み直します。この再読み込みはサンプル側の明示処理です。
 4. オンの状態で調整し、Close settingsで保存します。保存先は既存のゲーム設定と分けた `user://audio_settings_example.cfg` です。
-5. 再起動後にオンにすると最後の保存値を復元します。起動直後からの復元を確認する場合はサンプルルートの `persistence_enabled` をtrueにしてF6で再起動します。
+5. 再起動後にオンにすると最後の保存値を復元します。起動直後からの復元を確認する場合はサンプルルートのインスペクターで `_persistence_enabled` をtrueにしてF6で再起動します。
 6. 画面を開いている間は保存ファイルの更新時刻・内容が変化せず、閉じる操作でのみ更新されることを確認します。
+
+### 既存シーンの移行
+
+| 対象 | 旧名 | 新名 |
+| --- | --- | --- |
+| AudioSettingsの保存先 | `settings_path` | `_settings_path` |
+| AudioSettingsのマスターバス | `master_bus` | `_master_bus` |
+| AudioSettingsのBGMバス | `music_bus` | `_music_bus` |
+| AudioSettingsの効果音バス | `sfx_bus` | `_sfx_bus` |
+| AudioSettingsのマスター初期音量 | `default_master_volume` | `_default_master_volume` |
+| AudioSettingsのBGM初期音量 | `default_music_volume` | `_default_music_volume` |
+| AudioSettingsの効果音初期音量 | `default_sfx_volume` | `_default_sfx_volume` |
+| VolumeSliderRowのインスペクター設定 | `title` | `_title` |
+| サンプルルートの起動時設定 | `persistence_enabled` | `_persistence_enabled` |
+
+既存の継承シーンやインスタンスに旧名で値を保存している場合、自動移行は行いません。シーンをバックアップし、新しいスクリプトで開いて再保存する前に、対象ノードの`.tscn`内の保存キーを変更して値を維持してください。独自の`.tres`、アニメーションのプロパティパス、文字列参照に保存された旧名も対象です。同名の別ノードのプロパティを一括置換しないでください。特にAudioControllerの `music_bus / sfx_bus` は改名していません。
+
+外部スクリプトでAudioSettingsの保存先・バス名・初期音量を直接設定していた場合は、同じ値を常駐シーンや継承シーンのインスペクターへ移してください。動的に生成する場合も、設定済みのPackedSceneをインスタンス化して使用します。VolumeSliderRowの行名を直接代入していた場合も、インスペクター設定へ移してください。旧名の互換プロパティは設けません。
+
+サンプルルートの `_persistence_enabled` はインスペクター専用です。`AudioSettings.persistence_enabled` は引き続き公開プロパティであり、実行中の切り替えも維持します。切り替えだけでは自動的な読み込み・保存は行いません。既存設定ファイルの `[audio]` セクションや `master_volume / music_volume / sfx_volume` のキー名と形式は変更しません。
 
 ## テストと実機確認
 

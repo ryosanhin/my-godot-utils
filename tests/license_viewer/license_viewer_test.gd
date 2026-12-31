@@ -158,7 +158,7 @@ func _test_viewer() -> void:
 	_helper.assert_false(viewer.is_queued_for_deletion(), "パネル内部のクリックでは閉じない")
 	await _click(Vector2(1, 1), MOUSE_BUTTON_WHEEL_DOWN)
 	_helper.assert_false(viewer.is_queued_for_deletion(), "背景のホイールでは閉じない")
-	viewer.close_on_background_click = false
+	viewer._close_on_background_click = false
 	await _click(Vector2(1, 1), MOUSE_BUTTON_LEFT)
 	_helper.assert_false(viewer.is_queued_for_deletion(), "無効時は背景クリックで閉じない")
 	_helper.assert_equal(_behind_clicks, 0, "背景のGUIへクリックを通さない")
@@ -487,7 +487,7 @@ func _test_file_errors() -> void:
 ## [param paths]: 配列順に読み込むファイルのパス。
 func _new_viewer(paths: Array[String]) -> LicenseViewer:
 	var viewer := ViewerScene.instantiate() as LicenseViewer
-	viewer.license_paths = paths
+	viewer._license_paths = paths
 	viewer.closed.connect(_on_closed)
 	root.add_child(viewer)
 	return viewer

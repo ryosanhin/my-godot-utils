@@ -4,7 +4,8 @@ extends HBoxContainer
 
 signal volume_changed(value: float)
 
-@export var title: String = "Volume"
+## インスペクターで指定する行の表示名。
+@export var _title: String = "Volume"
 
 @onready var _name_label: Label = %NameLabel
 @onready var _slider: HSlider = %VolumeSlider
@@ -13,7 +14,7 @@ signal volume_changed(value: float)
 
 ## 行名とユーザー操作時の通知を設定する。
 func _ready() -> void:
-	_name_label.text = title
+	_name_label.text = _title
 	_slider.value_changed.connect(_on_value_changed)
 	_value_label.theme_changed.connect(_update_label_width)
 	_update_label_width()

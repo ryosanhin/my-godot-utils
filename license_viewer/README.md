@@ -28,21 +28,37 @@ CanvasLayer（layer=100）のRoot下に、画面全体を覆うInputBlockerとPa
 
 | 設定 | 初期値・用途 |
 | --- | --- |
-| `license_paths: Array[String]` | 空配列。`@export_file("*.txt")`により各要素でtxtを選択 |
-| `display_theme: Theme` | null。Root以下へ適用。未指定時はGodot標準Theme |
-| `body_font_size: int` | 16。本文サイズ（8〜64） |
-| `close_on_background_click: bool` | true。背景で左ボタンを押し、背景で解放すると終了 |
+| `_license_paths: Array[String]` | 空配列。`@export_file("*.txt")`により各要素でtxtを選択 |
+| `_display_theme: Theme` | null。Root以下へ適用。未指定時はGodot標準Theme |
+| `_body_font_size: int` | 16。本文サイズ（8〜64） |
+| `_close_on_background_click: bool` | true。背景で左ボタンを押し、背景で解放すると終了 |
 | `cancel_action: StringName` | `ui_cancel`。終了に使用するInputMapのアクション名（ビルトインを含む選択欄） |
-| `title: String` | `Licenses`。固定ヘッダーの文字列 |
+| `_title: String` | `Licenses`。固定ヘッダーの文字列 |
 | `CloseButton.icon` | 標準Buttonのプロパティ。別のTexture2Dへ変更可能 |
 
 `license_viewer.tscn`から利用側に継承シーンを作成し、txt一覧とThemeなどを設定して保存する。その継承シーンを呼び出し元のPackedSceneプロパティへ割り当てる。アイコンは継承シーンのCloseButtonの標準`icon`を編集する。追加の専用Resourceや設定ファイルは不要。パネルのStyleBoxは継承シーンで変更できる。
+
+アンダースコア付きの5項目はインスペクター用の設定として扱い、外部スクリプト向けの公開APIには含めない。`cancel_action`は、生成後かつSceneTreeへの追加前に外部から設定する契約を維持する。
+
+### 既存シーンの移行
+
+以前の名前で設定を保存した継承シーンやインスタンスでは、次の対応でプロパティ名を更新する。値はそのまま引き継ぐ。
+
+| 旧名 | 新名 |
+| --- | --- |
+| `license_paths` | `_license_paths` |
+| `display_theme` | `_display_theme` |
+| `body_font_size` | `_body_font_size` |
+| `close_on_background_click` | `_close_on_background_click` |
+| `title` | `_title` |
+
+旧名の自動移行は行わない。更新前にシーンをバックアップし、新しいスクリプトで開いて再保存する前に、対象ノードの`.tscn`内の保存キーを変更する。独自の`.tres`、アニメーションのプロパティパス、文字列による参照にも旧名を保存している場合は更新する。同名の別ノードのプロパティを一括置換しない。従来これらを直接代入していた外部コードは、継承シーンのインスペクター設定へ移す。
 
 閉じるボタンは最小48×48で、アイコン表示はボタン内の領域に合わせて拡縮する。元画像の寸法にクリック領域を依存させない。Godot標準Buttonのホバー・押下・フォーカス表示を使用する。独自Themeへ変更する場合も、各状態を判別できるスタイルを用意する。
 
 ## ゲーム固有のtxt
 
-UTF-8で任意の場所に保存し、`license_paths`へ指定する。例えば`res://licenses/character.txt`、`res://licenses/audio.txt`、`res://licenses/font.txt`を順番に指定できる。ファイル内に見出しを含めてよく、ファイル名は見出しとして追加しない。原文の改行と記号を保持し、翻訳・要約・BBCode解釈は行わない。
+UTF-8で任意の場所に保存し、`_license_paths`へ指定する。例えば`res://licenses/character.txt`、`res://licenses/audio.txt`、`res://licenses/font.txt`を順番に指定できる。ファイル内に見出しを含めてよく、ファイル名は見出しとして追加しない。原文の改行と記号を保持し、翻訳・要約・BBCode解釈は行わない。
 
 未指定でもGodot情報だけを表示する。存在しないパス、空パス、空ファイル、読み込みエラーはパスと理由を含むエラーをログと画面の両方へ表示する。後続のファイルとGodot情報の読み込みは継続する。空ファイルも、意図しない権利表記の欠落を発見できるようエラーとして扱う。
 

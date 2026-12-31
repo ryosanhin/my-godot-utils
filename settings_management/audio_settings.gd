@@ -10,13 +10,13 @@ signal persistence_failed(error: Error)
 const SECTION: String = "audio"
 
 @export var persistence_enabled: bool = false
-@export var settings_path: String = "user://settings.cfg"
-@export var master_bus: StringName = &"Master"
-@export var music_bus: StringName = &"Music"
-@export var sfx_bus: StringName = &"SFX"
-@export_range(0.0, 1.0, 0.01) var default_master_volume: float = 1.0
-@export_range(0.0, 1.0, 0.01) var default_music_volume: float = 1.0
-@export_range(0.0, 1.0, 0.01) var default_sfx_volume: float = 1.0
+@export var _settings_path: String = "user://settings.cfg"
+@export var _master_bus: StringName = &"Master"
+@export var _music_bus: StringName = &"Music"
+@export var _sfx_bus: StringName = &"SFX"
+@export_range(0.0, 1.0, 0.01) var _default_master_volume: float = 1.0
+@export_range(0.0, 1.0, 0.01) var _default_music_volume: float = 1.0
+@export_range(0.0, 1.0, 0.01) var _default_sfx_volume: float = 1.0
 
 var _master_volume: float = 1.0
 var _music_volume: float = 1.0
@@ -50,7 +50,7 @@ func set_master_volume(value: float) -> void:
 		return
 	var previous := _master_volume
 	_master_volume = clampf(value, 0.0, 1.0)
-	_apply_bus(master_bus, _master_volume)
+	_apply_bus(_master_bus, _master_volume)
 	if previous != _master_volume:
 		changed.emit()
 
@@ -62,7 +62,7 @@ func set_music_volume(value: float) -> void:
 		return
 	var previous := _music_volume
 	_music_volume = clampf(value, 0.0, 1.0)
-	_apply_bus(music_bus, _music_volume)
+	_apply_bus(_music_bus, _music_volume)
 	if previous != _music_volume:
 		changed.emit()
 
@@ -74,7 +74,7 @@ func set_sfx_volume(value: float) -> void:
 		return
 	var previous := _sfx_volume
 	_sfx_volume = clampf(value, 0.0, 1.0)
-	_apply_bus(sfx_bus, _sfx_volume)
+	_apply_bus(_sfx_bus, _sfx_volume)
 	if previous != _sfx_volume:
 		changed.emit()
 
@@ -82,9 +82,9 @@ func set_sfx_volume(value: float) -> void:
 ## 初期設定に戻す。保存しない。不正な初期値は1.0とする。
 func reset_to_defaults() -> void:
 	_set_volumes(
-			_convert_volume(default_master_volume, 1.0),
-			_convert_volume(default_music_volume, 1.0),
-			_convert_volume(default_sfx_volume, 1.0)
+			_convert_volume(_default_master_volume, 1.0),
+			_convert_volume(_default_music_volume, 1.0),
+			_convert_volume(_default_sfx_volume, 1.0)
 	)
 
 
@@ -94,21 +94,21 @@ func load_settings() -> Error:
 	var store := SettingsStore.new()
 	var error: Error = OK
 	if persistence_enabled:
-		error = store.load_from(settings_path)
+		error = store.load_from(_settings_path)
 		if error == ERR_FILE_NOT_FOUND:
 			error = OK
 	_set_volumes(
 			_convert_volume(
-					store.get_value(SECTION, "master_volume", default_master_volume),
-					_convert_volume(default_master_volume, 1.0)
+					store.get_value(SECTION, "master_volume", _default_master_volume),
+					_convert_volume(_default_master_volume, 1.0)
 			),
 			_convert_volume(
-					store.get_value(SECTION, "music_volume", default_music_volume),
-					_convert_volume(default_music_volume, 1.0)
+					store.get_value(SECTION, "music_volume", _default_music_volume),
+					_convert_volume(_default_music_volume, 1.0)
 			),
 			_convert_volume(
-					store.get_value(SECTION, "sfx_volume", default_sfx_volume),
-					_convert_volume(default_sfx_volume, 1.0)
+					store.get_value(SECTION, "sfx_volume", _default_sfx_volume),
+					_convert_volume(_default_sfx_volume, 1.0)
 			),
 	)
 	return _report(error)
@@ -120,13 +120,13 @@ func save() -> Error:
 	if not persistence_enabled:
 		return OK
 	var store := SettingsStore.new()
-	var error := store.load_from(settings_path)
+	var error := store.load_from(_settings_path)
 	if error != OK and error != ERR_FILE_NOT_FOUND:
 		return _report(error)
 	store.set_value(SECTION, "master_volume", _master_volume)
 	store.set_value(SECTION, "music_volume", _music_volume)
 	store.set_value(SECTION, "sfx_volume", _sfx_volume)
-	return _report(store.save_to(settings_path))
+	return _report(store.save_to(_settings_path))
 
 
 ## 型・有限性を検証して線形音量へ変換する。[br]
@@ -148,9 +148,9 @@ func _set_volumes(master: float, music: float, sfx: float) -> void:
 	_master_volume = master
 	_music_volume = music
 	_sfx_volume = sfx
-	_apply_bus(master_bus, master)
-	_apply_bus(music_bus, music)
-	_apply_bus(sfx_bus, sfx)
+	_apply_bus(_master_bus, master)
+	_apply_bus(_music_bus, music)
+	_apply_bus(_sfx_bus, sfx)
 	if different:
 		changed.emit()
 

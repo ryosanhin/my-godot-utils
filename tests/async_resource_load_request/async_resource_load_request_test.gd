@@ -94,7 +94,7 @@ func _test_load() -> void:
 	_helper.assert_same(await scene.get_resource_async(), packed_scene, "完了済みなら同じリソースを返す")
 	_helper.assert_true(scene.is_successful(), "読み込み成功を判別できる")
 	_helper.assert_equal(scene.get_error_code(), AsyncResourceLoadRequest.ErrorCode.OK, "成功コードを返す")
-	_helper.assert_equal(scene.resource_path, SCENE_PATH, "解決した res:// パスを保持する")
+	_helper.assert_equal(scene.get_resource_path(), SCENE_PATH, "解決した res:// パスを保持する")
 
 	# 存在しないUIDを指定したとき
 	var invalid := AsyncResourceLoadRequest.new("uid://invalid")
@@ -103,7 +103,7 @@ func _test_load() -> void:
 			AsyncResourceLoadRequest.ErrorCode.INVALID_REFERENCE,
 			"無効なUIDは参照エラーとして返す",
 	)
-	_helper.assert_equal(invalid.resource_path, "", "解決できない場合はパスを持たない")
+	_helper.assert_equal(invalid.get_resource_path(), "", "解決できない場合はパスを持たない")
 	_helper.assert_true(invalid.format_error().contains("uid://invalid"), "エラー説明に元のUIDを含める")
 
 	# 存在しないUIDを指定したとき
@@ -132,7 +132,7 @@ func _test_load() -> void:
 	_helper.assert_false(missing.is_successful(), "失敗結果を判別できる")
 	_helper.assert_null(await missing.get_resource_async(), "存在しないパスではnullを返す")
 	_helper.assert_equal(
-			missing.resource_path,
+			missing.get_resource_path(),
 			MISSING_RESOURCE_PATH,
 			"存在しないリソースも正規化したパスを保持する",
 	)

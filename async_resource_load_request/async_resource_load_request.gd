@@ -16,11 +16,7 @@ enum ErrorCode {
 
 var _error_code: ErrorCode = ErrorCode.OK
 var _resource: Resource
-## 正規化した res:// パス。入力をパスに解決できなかった場合は空文字列。
-var resource_path: String:
-	get:
-		return _resource_path
-var request_error: Error = OK
+var _request_error: Error = OK
 
 var _resource_path: String
 var _unresolved_reference_error: String
@@ -76,6 +72,11 @@ func get_resource_async() -> Resource:
 	return _resource
 
 
+## 正規化した res:// パス。入力をパスに解決できなかった場合は空文字列。
+func get_resource_path() -> String:
+		return _resource_path
+
+
 ## 読み込みが成功または失敗で完了したか。
 func is_completed() -> bool:
 	return _is_completed
@@ -101,7 +102,7 @@ func format_error() -> String:
 				return _unresolved_reference_error
 			return 'リソースが存在しません: "%s"' % _resource_path
 		ErrorCode.REQUEST_FAILED:
-			return "読み込み要求に失敗しました: %s (%s)" % [_resource_path, request_error]
+			return "読み込み要求に失敗しました: %s (%s)" % [_resource_path, _request_error]
 		ErrorCode.LOAD_FAILED:
 			return "リソースの読み込みに失敗しました: %s" % _resource_path
 		ErrorCode.INVALID_REQUEST:
@@ -126,8 +127,8 @@ func _load_resource_async() -> void:
 		_complete()
 		return
 
-	request_error = ResourceLoader.load_threaded_request(_resource_path)
-	if request_error != OK:
+	_request_error = ResourceLoader.load_threaded_request(_resource_path)
+	if _request_error != OK:
 		_error_code = ErrorCode.REQUEST_FAILED
 		_complete()
 		return
